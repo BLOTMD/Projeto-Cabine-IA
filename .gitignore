@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+server/storage/generated/*
+!server/storage/generated/.gitkeep
+node_modules/
+dist/
+.env
