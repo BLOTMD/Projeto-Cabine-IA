@@ -1,5 +1,10 @@
-import { stopMediaStream } from "./cleanup";
 import { renderBrandHeader } from "./brandHeader";
+import {
+  captureVideoFrame,
+  getCameraDiagnostics,
+  startCameraStream,
+  stopCameraStream,
+} from "./camera/cameraController";
 import type { CapturedPhoto } from "./types";
 
 type CameraScreenCallbacks = {
@@ -43,15 +48,32 @@ export function createCameraScreen({ onBack, onCapture }: CameraScreenCallbacks)
   video.muted = true;
   video.playsInline = true;
 
+  const guide = document.createElement("div");
+  guide.className = "person-guide";
+  guide.setAttribute("aria-hidden", "true");
+  guide.innerHTML = `
+    <div class="person-guide__center"></div>
+    <div class="person-guide__head"></div>
+    <div class="person-guide__shoulders"></div>
+    <div class="person-guide__label">Centralize seu rosto aqui</div>
+  `;
+
   const status = document.createElement("p");
   status.className = "camera-status";
-  status.textContent = "Solicitando acesso à câmera...";
+  status.textContent = "Toque em Ativar câmera para liberar o preview.";
 
-  videoWrap.append(video);
-  previewPanel.append(videoWrap, status);
+  const debugPanel = createCameraDebugPanel();
+
+  videoWrap.append(video, guide);
+  previewPanel.append(videoWrap, status, debugPanel);
 
   const actions = document.createElement("div");
   actions.className = "camera-actions";
+
+  const startCameraButton = document.createElement("button");
+  startCameraButton.type = "button";
+  startCameraButton.className = "button button--primary";
+  startCameraButton.textContent = "Ativar câmera";
 
   const captureButton = document.createElement("button");
   captureButton.type = "button";
@@ -64,91 +86,92 @@ export function createCameraScreen({ onBack, onCapture }: CameraScreenCallbacks)
   backButton.className = "button button--ghost";
   backButton.textContent = "Voltar";
   backButton.addEventListener("click", () => {
-    stopMediaStream(stream);
+    stopCameraStream(stream);
     onBack();
   });
 
   captureButton.addEventListener("click", () => {
-    if (!video.videoWidth || !video.videoHeight) {
-      status.textContent = "A câmera ainda está carregando. Aguarde um instante.";
-      return;
+    try {
+      const photo = captureVideoFrame(video, videoWrap);
+      stopCameraStream(stream);
+      onCapture(photo);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Não foi possível capturar a foto.";
+      status.textContent = message;
+      updateCameraDebugPanel(debugPanel, message);
     }
-
-    const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-
-    const context = canvas.getContext("2d");
-    if (!context) {
-      status.textContent = "Não foi possível capturar a foto neste navegador.";
-      return;
-    }
-
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const photo: CapturedPhoto = {
-      dataUrl: canvas.toDataURL("image/jpeg", 0.92),
-      createdAt: Date.now(),
-    };
-
-    stopMediaStream(stream);
-    onCapture(photo);
   });
 
-  actions.append(captureButton, backButton);
+  startCameraButton.addEventListener("click", () => {
+    void startCamera(video, startCameraButton, captureButton, status, debugPanel).then((activeStream) => {
+      stream = activeStream;
+    });
+  });
+
+  actions.append(startCameraButton, captureButton, backButton);
   layout.append(previewPanel, actions);
   screen.append(layout);
-
-  startCamera(video, captureButton, status).then((activeStream) => {
-    stream = activeStream;
-  });
+  updateCameraDebugPanel(debugPanel);
 
   return {
     element: screen,
-    stop: () => stopMediaStream(stream),
+    stop: () => stopCameraStream(stream),
   };
 }
 
 async function startCamera(
   video: HTMLVideoElement,
+  startCameraButton: HTMLButtonElement,
   captureButton: HTMLButtonElement,
   status: HTMLElement,
+  debugPanel: HTMLElement,
 ): Promise<MediaStream | undefined> {
-  if (!navigator.mediaDevices?.getUserMedia) {
-    status.textContent = "Este navegador não suporta acesso à câmera.";
-    return undefined;
-  }
-
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        facingMode: "user",
-        width: { ideal: 1280 },
-        height: { ideal: 720 },
-      },
-      audio: false,
-    });
+    status.textContent = "Solicitando acesso à câmera...";
+    startCameraButton.disabled = true;
+    updateCameraDebugPanel(debugPanel);
 
-    video.srcObject = stream;
+    const activeStream = await startCameraStream();
+    video.srcObject = activeStream;
+    startCameraButton.textContent = "Câmera ativa";
     captureButton.disabled = false;
     status.textContent = "Câmera pronta.";
-    return stream;
+    updateCameraDebugPanel(debugPanel);
+    return activeStream;
   } catch (error) {
+    const message = getCameraErrorMessage(error);
+    startCameraButton.disabled = false;
     captureButton.disabled = true;
-    status.textContent = getCameraErrorMessage(error);
+    status.textContent = message;
+    updateCameraDebugPanel(debugPanel, message);
     return undefined;
   }
 }
 
 function getCameraErrorMessage(error: unknown): string {
-  if (error instanceof DOMException) {
-    if (error.name === "NotAllowedError" || error.name === "SecurityError") {
-      return "Permissão da câmera negada. Autorize o acesso para tirar a foto.";
-    }
+  return error instanceof Error
+    ? error.message
+    : "Não foi possível abrir a câmera. Verifique o dispositivo e tente novamente.";
+}
 
-    if (error.name === "NotFoundError" || error.name === "DevicesNotFoundError") {
-      return "Câmera não encontrada neste dispositivo.";
-    }
-  }
+function createCameraDebugPanel(): HTMLElement {
+  const panel = document.createElement("pre");
+  panel.className = "camera-debug";
+  panel.hidden = !import.meta.env.DEV;
+  return panel;
+}
 
-  return "Não foi possível abrir a câmera. Verifique o dispositivo e tente novamente.";
+function updateCameraDebugPanel(panel: HTMLElement, lastError?: string): void {
+  if (!import.meta.env.DEV) return;
+
+  const diagnostics = getCameraDiagnostics(lastError);
+  panel.textContent = [
+    "Diagnóstico da câmera",
+    `isSecureContext: ${diagnostics.isSecureContext}`,
+    `protocol: ${diagnostics.protocol}`,
+    `hostname: ${diagnostics.hostname}`,
+    `hasMediaDevices: ${diagnostics.hasMediaDevices}`,
+    `hasGetUserMedia: ${diagnostics.hasGetUserMedia}`,
+    `último erro: ${diagnostics.lastError || "-"}`,
+  ].join("\n");
 }

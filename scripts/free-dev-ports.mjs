@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
-const devPorts = new Set(["3001", "5173", "5174"]);
+const devPorts = new Set(["3000", "3001", "5173", "5174"]);
 const currentPid = String(process.pid);
 const projectRoot = process.cwd();
 

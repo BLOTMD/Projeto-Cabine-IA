@@ -12,12 +12,18 @@ export function createHomeScreen({ onStart }: HomeScreenCallbacks): HTMLElement 
   hero.className = "home-hero";
   hero.innerHTML = `
     <div class="home-hero__content">
-      <span class="event-pill">Experiencia com IA</span>
+      <span class="event-pill">Experiência com IA</span>
       <h1>Cabine IA</h1>
       <p>Tire uma foto, escolha um estilo e receba uma imagem transformada por IA.</p>
     </div>
     <div class="home-visual" aria-hidden="true">
-      <div class="home-visual__frame"></div>
+      <div class="home-visual__frame">
+        <div class="person-guide person-guide--hero">
+          <div class="person-guide__center"></div>
+          <div class="person-guide__head"></div>
+          <div class="person-guide__shoulders"></div>
+        </div>
+      </div>
       <div class="home-visual__scan"></div>
     </div>
   `;
@@ -49,18 +55,18 @@ export function createHomeScreen({ onStart }: HomeScreenCallbacks): HTMLElement 
   info.innerHTML = `
     <div>
       <span>1</span>
-      <strong>Enquadre</strong>
-      <p>Olhe para a câmera e tire sua foto.</p>
+      <strong>Enquadre-se</strong>
+      <p>Posicione seu rosto dentro da moldura e tire sua foto.</p>
     </div>
     <div>
       <span>2</span>
-      <strong>Escolha</strong>
-      <p>Selecione um estilo de transformação.</p>
+      <strong>Escolha seu estilo</strong>
+      <p>Selecione um visual divertido para transformar sua imagem.</p>
     </div>
     <div>
       <span>3</span>
-      <strong>Baixe</strong>
-      <p>Use o QR Code para salvar o resultado.</p>
+      <strong>Baixe sua foto</strong>
+      <p>Escaneie o QR Code para salvar a foto no celular.</p>
     </div>
   `;
 

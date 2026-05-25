@@ -1,8 +1,8 @@
 import "../styles.css";
-import { generateImageWithAI } from "./apiClient";
 import { clearElement } from "./cleanup";
 import { createCameraScreen, type CameraScreenController } from "./cameraScreen";
 import { createHomeScreen } from "./homeScreen";
+import { processPhotoLocally } from "./processing/localPhotoProcessor";
 import {
   showErrorState,
   showProcessingState,
@@ -10,14 +10,22 @@ import {
   showStyleSelectionState,
 } from "./postPhotoScreen";
 import { AI_STYLES } from "./styleSelector";
-import { clearSessionStorage, loadCapturedPhoto, saveCapturedPhoto, saveGeneratedResult } from "./storage";
-import type { AIStyle, AppScreen, CapturedPhoto, GeneratedImageResult } from "./types";
+import { generateAiPhoto } from "./storage/generateAiPhoto";
+import {
+  clearSessionStorage,
+  loadCapturedPhoto,
+  loadGeneratedResult,
+  saveCapturedPhoto,
+  saveGeneratedResult,
+} from "./storage";
+import { blobToDataUrl, imageSourceToBlob } from "./storage/imageStore";
+import type { AppScreen, CapturedPhoto, PhotoTemplate, ProcessedPhotoResult } from "./types";
 
 type AppModel = {
   screen: AppScreen;
   capturedPhoto?: CapturedPhoto;
-  selectedStyle: AIStyle;
-  result?: GeneratedImageResult;
+  selectedStyle: PhotoTemplate;
+  result?: ProcessedPhotoResult;
   errorMessage?: string;
   isProcessing: boolean;
 };
@@ -25,14 +33,13 @@ type AppModel = {
 const app = document.querySelector<HTMLElement>("#app");
 
 if (!app) {
-  throw new Error("Elemento principal do aplicativo não foi encontrado.");
+  throw new Error("Elemento principal do aplicativo nao foi encontrado.");
 }
 
 const rootElement: HTMLElement = app;
 
 const model: AppModel = {
   screen: "home",
-  capturedPhoto: loadCapturedPhoto(),
   selectedStyle: AI_STYLES[0],
   isProcessing: false,
 };
@@ -40,7 +47,24 @@ const model: AppModel = {
 let cameraController: CameraScreenController | undefined;
 let processingController: { stop: () => void } | undefined;
 
-showHome();
+void initializeApp();
+
+async function initializeApp(): Promise<void> {
+  try {
+    await Promise.all([
+      loadCapturedPhoto().then((photo) => {
+        model.capturedPhoto = photo;
+      }),
+      loadGeneratedResult().then((result) => {
+        model.result = result;
+      }),
+    ]);
+  } catch (error) {
+    console.warn("Nao foi possivel restaurar a sessao anterior.", error);
+  }
+
+  showHome();
+}
 
 function showHome(): void {
   model.screen = "home";
@@ -60,7 +84,9 @@ function showCamera(): void {
     onCapture: (photo) => {
       model.capturedPhoto = photo;
       model.result = undefined;
-      saveCapturedPhoto(photo);
+      void saveCapturedPhoto(photo).catch((error) => {
+        window.alert(error instanceof Error ? error.message : "Nao foi possivel salvar a foto capturada.");
+      });
       showStyleSelection();
     },
   });
@@ -104,15 +130,29 @@ async function generateCurrentPhoto(): Promise<void> {
   render(processing.element);
 
   try {
-    const result = await generateImageWithAI(model.capturedPhoto, model.selectedStyle);
-    model.result = result;
-    saveGeneratedResult(result);
-    showResult(result);
+    const result = await generatePhotoWithAiOrFallback(model.capturedPhoto, model.selectedStyle);
+    try {
+      await saveGeneratedResult(result);
+      revokeResultUrls(model.result);
+      model.result = (await loadGeneratedResult()) ?? result;
+    } catch (storageError) {
+      console.warn("Resultado gerado sem persistencia local.", storageError);
+      model.result = {
+        ...result,
+        warning: appendWarning(
+          result.warning,
+          storageError instanceof Error
+            ? storageError.message
+            : "Nao foi possivel salvar o resultado no navegador.",
+        ),
+      };
+    }
+    showResult(model.result);
   } catch (error) {
     const message =
       error instanceof Error
         ? error.message
-        : "Não foi possível gerar sua imagem agora. Tente novamente.";
+        : "Nao foi possivel processar sua imagem agora. Tente novamente.";
     showError(message);
   } finally {
     model.isProcessing = false;
@@ -121,9 +161,49 @@ async function generateCurrentPhoto(): Promise<void> {
   }
 }
 
+async function generatePhotoWithAiOrFallback(
+  photo: CapturedPhoto,
+  style: PhotoTemplate,
+): Promise<ProcessedPhotoResult> {
+  const photoForApi = await ensureDataUrlPhoto(photo);
+
+  try {
+    const aiImageUrl = await generateAiPhoto(photoForApi.dataUrl, style.id);
+    const framedResult = await processPhotoLocally(
+      {
+        dataUrl: aiImageUrl,
+        createdAt: photoForApi.createdAt,
+      },
+      style,
+      {
+        includeDateTime: true,
+        outputSize: "source",
+      },
+    );
+
+    return {
+      ...framedResult,
+      originalImageUrl: photoForApi.dataUrl,
+      aiGenerated: true,
+    };
+  } catch (error) {
+    const fallback = await processPhotoLocally(photoForApi, style, {
+      includeDateTime: true,
+      outputSize: "source",
+    });
+    const reason = error instanceof Error ? error.message : "Erro desconhecido.";
+
+    return {
+      ...fallback,
+      aiGenerated: false,
+      warning: `A IA nao respondeu: ${reason} Geramos uma versao local como alternativa.`,
+    };
+  }
+}
+
 function showResult(result = model.result): void {
   if (!result) {
-    showError("Nenhuma imagem gerada foi encontrada.");
+    showError("Nenhuma imagem processada foi encontrada.");
     return;
   }
 
@@ -133,7 +213,7 @@ function showResult(result = model.result): void {
     showResultState({
       result,
       onNewPhoto: startNewPhoto,
-      onChooseAnotherStyle: showStyleSelection,
+      onChooseAnotherStyle: chooseAnotherStyle,
       onPrint: () => window.print(),
     }),
   );
@@ -152,12 +232,47 @@ function showError(message: string): void {
 }
 
 function startNewPhoto(): void {
-  clearSessionStorage();
+  void clearSessionStorage();
+  revokePhotoUrl(model.capturedPhoto);
+  revokeResultUrls(model.result);
   model.capturedPhoto = undefined;
   model.result = undefined;
   model.errorMessage = undefined;
   model.selectedStyle = AI_STYLES[0];
   showCamera();
+}
+
+function chooseAnotherStyle(): void {
+  revokeResultUrls(model.result);
+  model.result = undefined;
+  showStyleSelection();
+}
+
+async function ensureDataUrlPhoto(photo: CapturedPhoto): Promise<CapturedPhoto> {
+  if (photo.dataUrl.startsWith("data:")) return photo;
+
+  const blob = await imageSourceToBlob(photo.dataUrl);
+  return {
+    ...photo,
+    dataUrl: await blobToDataUrl(blob),
+  };
+}
+
+function appendWarning(currentWarning: string | undefined, nextWarning: string): string {
+  return currentWarning ? `${currentWarning} ${nextWarning}` : nextWarning;
+}
+
+function revokePhotoUrl(photo?: CapturedPhoto): void {
+  if (photo?.dataUrl.startsWith("blob:")) URL.revokeObjectURL(photo.dataUrl);
+}
+
+function revokeResultUrls(result?: ProcessedPhotoResult): void {
+  if (!result) return;
+  if (result.originalImageUrl.startsWith("blob:")) URL.revokeObjectURL(result.originalImageUrl);
+  if (result.processedImageUrl.startsWith("blob:")) URL.revokeObjectURL(result.processedImageUrl);
+  if (result.downloadUrl.startsWith("blob:") && result.downloadUrl !== result.processedImageUrl) {
+    URL.revokeObjectURL(result.downloadUrl);
+  }
 }
 
 function render(element: HTMLElement): void {

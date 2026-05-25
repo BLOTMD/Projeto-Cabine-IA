@@ -8,7 +8,7 @@ export function renderBrandHeader({ small = false }: BrandHeaderOptions = {}): H
 
   const logo = document.createElement("img");
   logo.className = `brand-logo${small ? " brand-logo--small" : ""}`;
-  logo.src = "/images/ska-tech-hub-logo.png";
+  logo.src = `${import.meta.env.BASE_URL}images/ska-tech-hub-logo.png`;
   logo.alt = "Logo SKA Tech Hub";
   logo.loading = "eager";
 

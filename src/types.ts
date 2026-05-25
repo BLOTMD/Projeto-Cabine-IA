@@ -11,19 +11,95 @@ export type CapturedPhoto = {
   createdAt: number;
 };
 
-export type AIStyle = {
-  id: string;
+export type PhotoStyleId =
+  | "cyberpunk"
+  | "gamer"
+  | "industria40"
+  | "polaroid"
+  | "futurista"
+  | "careca"
+  | "barba"
+  | "bigode"
+  | "cowboy"
+  | "viking"
+  | "rockstar"
+  | "astronauta"
+  | "detetive"
+  | "mafioso"
+  | "pirata"
+  | "lutador"
+  | "professor-maluco"
+  | "cientista-doido"
+  | "lenhador"
+  | "senhor"
+  | "musculoso"
+  | "robo"
+  | "rei"
+  | "fazendeiro";
+
+export type PhotoTemplate = {
+  id: PhotoStyleId;
+  name: string;
   title: string;
   description: string;
   prompt: string;
+  background: {
+    colors: string[];
+    accent: string;
+  };
+  frame: {
+    color: string;
+    width: number;
+    radius: number;
+    inset: number;
+  };
+  text: {
+    label: string;
+    color: string;
+    shadowColor: string;
+  };
+  filter: {
+    grayscale?: number;
+    contrast?: number;
+    saturation?: number;
+    brightness?: number;
+    vignette?: number;
+    glow?: boolean;
+  };
 };
 
-export type GeneratedImageResult = {
+export type AIStyle = PhotoTemplate;
+
+export type LocalProcessingOptions = {
+  includeDateTime?: boolean;
+  outputSize?: "square" | "portrait" | "source";
+  debugSegmentationMask?: boolean;
+};
+
+export type SegmenterResult = {
+  mask?: ImageData;
+  debugMaskDataUrl?: string;
+  invertedMask?: boolean;
+  width: number;
+  height: number;
+  didSegment: boolean;
+  error?: string;
+};
+
+export type ProcessedPhotoResult = {
   originalImageUrl: string;
+  processedImageUrl: string;
+  downloadUrl: string;
+  styleId: PhotoStyleId;
+  style: PhotoTemplate;
+  createdAt: string;
+  segmentationUsed: boolean;
+  aiGenerated?: boolean;
+  warning?: string;
+};
+
+export type GeneratedImageResult = ProcessedPhotoResult & {
   generatedImageUrl: string;
   fallbackImageUrl: string;
-  downloadUrl: string;
   prompt: string;
-  style: AIStyle;
-  createdAt: number;
 };

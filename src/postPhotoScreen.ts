@@ -1,33 +1,35 @@
 import { renderBrandHeader } from "./brandHeader";
-import { createQRCodePlaceholder } from "./qrCode";
+import { downloadFinalImage } from "./downloadFinalImage";
+import { createQRCode, createQrWarning, isPublicImageUrl } from "./qr/qrCode";
 import { createStyleSelector } from "./styleSelector";
-import type { AIStyle, CapturedPhoto, GeneratedImageResult } from "./types";
+import { uploadFinalPhoto } from "./storage/uploadPhoto";
+import type { CapturedPhoto, PhotoTemplate, ProcessedPhotoResult } from "./types";
 
 const processingMessages = [
   "Preparando sua foto...",
   "Enviando para a IA...",
-  "Gerando a imagem final...",
-  "Quase pronto...",
+  "Gerando sua versao divertida...",
+  "Salvando resultado para o QR Code...",
 ];
 
 type ShellOptions = {
   stateClass: string;
   title: string;
   subtitle: string;
-  selectedStyle?: AIStyle;
+  selectedStyle?: PhotoTemplate;
   content: HTMLElement;
 };
 
 type StyleSelectionOptions = {
   photo: CapturedPhoto;
-  selectedStyle: AIStyle;
-  onSelectStyle: (style: AIStyle) => void;
+  selectedStyle: PhotoTemplate;
+  onSelectStyle: (style: PhotoTemplate) => void;
   onGenerate: () => void;
   onRetake: () => void;
 };
 
 type ResultOptions = {
-  result: GeneratedImageResult;
+  result: ProcessedPhotoResult;
   onNewPhoto: () => void;
   onChooseAnotherStyle: () => void;
   onPrint: () => void;
@@ -57,15 +59,15 @@ export function showStyleSelectionState({
   photoPanel.className = "photo-preview-card";
   photoPanel.innerHTML = `
     <span class="eyebrow">Foto capturada</span>
-    <img src="${photo.dataUrl}" alt="Prévia da foto capturada" />
-    <p class="privacy-note">Sua foto será usada apenas para gerar este resultado.</p>
+    <img src="${photo.dataUrl}" alt="Previa da foto capturada" />
+    <p class="privacy-note">Sua foto sera enviada ao backend local para gerar a imagem com IA.</p>
   `;
 
   const controls = document.createElement("div");
   controls.className = "selection-panel";
   controls.innerHTML = `
     <div>
-      <span class="eyebrow">Transformação por IA</span>
+      <span class="eyebrow">Gemini Image API</span>
       <h2>Escolha um estilo</h2>
     </div>
   `;
@@ -89,35 +91,38 @@ export function showStyleSelectionState({
 
   return renderShell({
     stateClass: "style-selection",
-    title: "Sua foto está pronta",
-    subtitle: "Escolha um estilo e gere a imagem final.",
+    title: "Sua foto esta pronta",
+    subtitle: "Escolha um estilo para gerar a imagem final com IA.",
     selectedStyle,
     content,
   });
 }
 
-export function showProcessingState(selectedStyle: AIStyle): { element: HTMLElement; stop: () => void } {
+export function showProcessingState(selectedStyle: PhotoTemplate): { element: HTMLElement; stop: () => void } {
   let messageIndex = 0;
+  const styleMessage = `Gerando sua versao ${selectedStyle.name.toLowerCase()}...`;
+  const messages = [...processingMessages];
+  messages[2] = styleMessage;
   const content = document.createElement("section");
   content.className = "message-panel";
   content.innerHTML = `
     <div class="loader" aria-hidden="true"></div>
-    <h2 id="processing-message">${processingMessages[messageIndex]}</h2>
-    <p>Aguarde enquanto a cabine cria sua imagem.</p>
+    <h2 id="processing-message">${messages[messageIndex]}</h2>
+    <p>Gerando imagem com IA. Se o Gemini falhar, uma versao local sera criada automaticamente.</p>
   `;
 
   const element = renderShell({
     stateClass: "processing",
     title: "Criando sua imagem",
-    subtitle: "Esse processo leva poucos segundos.",
+    subtitle: "A imagem sera salva no servidor local para o QR Code.",
     selectedStyle,
     content,
   });
 
   const timer = window.setInterval(() => {
-    messageIndex = (messageIndex + 1) % processingMessages.length;
+    messageIndex = (messageIndex + 1) % messages.length;
     const message = element.querySelector("#processing-message");
-    if (message) message.textContent = processingMessages[messageIndex];
+    if (message) message.textContent = messages[messageIndex];
   }, 850);
 
   return {
@@ -133,6 +138,7 @@ export function showResultState({ result, onNewPhoto, onChooseAnotherStyle, onPr
     <div class="image-card">
       <span class="eyebrow">Original</span>
       <img src="${result.originalImageUrl}" alt="Foto original capturada" />
+      <p class="image-load-status">Foto capturada com sucesso.</p>
     </div>
   `;
 
@@ -141,61 +147,77 @@ export function showResultState({ result, onNewPhoto, onChooseAnotherStyle, onPr
 
   const generatedLabel = document.createElement("span");
   generatedLabel.className = "eyebrow";
-  generatedLabel.textContent = `Gerada: ${result.style.title}`;
+  generatedLabel.textContent = result.aiGenerated ? `IA Gemini: ${result.style.name}` : `PNG local: ${result.style.name}`;
 
   const resultImage = document.createElement("img");
-  resultImage.alt = "Imagem gerada por IA";
-  resultImage.style.display = "none";
+  resultImage.alt = "Imagem final processada localmente";
+  resultImage.src = result.processedImageUrl;
 
   const statusText = document.createElement("p");
   statusText.className = "image-load-status";
-  statusText.textContent = "Carregando resultado...";
+  statusText.textContent = getResultStatusText(result);
 
   const downloadPanel = document.createElement("aside");
   downloadPanel.className = "download-panel";
-  downloadPanel.append(createQRCodePlaceholder(result.downloadUrl));
-  const downloadLink = createLinkButton("Baixar imagem", result.downloadUrl, "button button--primary", true);
+
+  const qrContainer = document.createElement("div");
+  qrContainer.className = "qr-slot";
+  qrContainer.append(createQrWarning("Preparando QR Code..."));
+
+  const downloadButton = createButton("Baixar imagem", () => {
+    void handleFinalImageDownload(result.processedImageUrl);
+  }, "button button--primary button--download");
   downloadPanel.append(
-    downloadLink,
+    qrContainer,
+    downloadButton,
     createButton("Imprimir", onPrint, "button button--ghost"),
     createButton("Outro estilo", onChooseAnotherStyle, "button button--ghost"),
     createButton("Nova foto", onNewPhoto, "button button--ghost"),
   );
 
-  let triedFallback = false;
-
-  resultImage.onload = () => {
-    statusText.textContent = "Imagem gerada com sucesso!";
-    resultImage.style.display = "block";
-    downloadLink.href = resultImage.src;
-  };
-
-  resultImage.onerror = () => {
-    if (!triedFallback) {
-      triedFallback = true;
-      statusText.textContent = "Carregando resultado alternativo...";
-      resultImage.style.display = "none";
-      resultImage.src = result.fallbackImageUrl;
-      return;
-    }
-
-    statusText.textContent = "Não foi possível carregar a imagem. Tente novamente.";
-    resultImage.style.display = "none";
-  };
-
   generatedCard.append(generatedLabel, resultImage, statusText);
-  resultImage.src = result.generatedImageUrl;
-
-  content.append(generatedCard);
-  content.append(downloadPanel);
+  content.append(generatedCard, downloadPanel);
+  void renderQrCode(result, qrContainer);
 
   return renderShell({
     stateClass: "result",
-    title: "Sua imagem está pronta",
-    subtitle: "Baixe pelo QR Code, salve no dispositivo ou envie para impressão.",
+    title: "Sua imagem esta pronta",
+    subtitle: "Baixe o PNG ou escaneie o QR Code para abrir a pagina de salvamento.",
     selectedStyle: result.style,
     content,
   });
+}
+
+async function handleFinalImageDownload(imageDataUrl: string): Promise<void> {
+  try {
+    await downloadFinalImage(imageDataUrl);
+  } catch {
+    window.alert("Nao foi possivel baixar a imagem. Tente novamente ou use o QR Code.");
+  }
+}
+
+async function renderQrCode(result: ProcessedPhotoResult, container: HTMLElement): Promise<void> {
+  if (isPublicImageUrl(result.processedImageUrl)) {
+    container.replaceChildren(createQRCode(result.processedImageUrl));
+    return;
+  }
+
+  try {
+    const publicUrl = await uploadFinalPhoto(result.processedImageUrl);
+    container.replaceChildren(createQRCode(publicUrl));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Imagem nao foi enviada para o backend.";
+    container.replaceChildren(
+      createQrWarning(`QR Code indisponivel: ${message}`),
+    );
+  }
+}
+
+function getResultStatusText(result: ProcessedPhotoResult): string {
+  if (result.warning) return result.warning;
+  if (result.aiGenerated) return "Imagem estilizada pelo Gemini e salva no servidor local.";
+  if (result.segmentationUsed) return "Pessoa recortada com MediaPipe e template aplicado.";
+  return "Template aplicado sem recorte perfeito.";
 }
 
 export function showErrorState({ message, onTryAgain, onRetake }: ErrorOptions): HTMLElement {
@@ -203,7 +225,7 @@ export function showErrorState({ message, onTryAgain, onRetake }: ErrorOptions):
   content.className = "message-panel";
   content.innerHTML = `
     <div class="status-icon status-icon--error" aria-hidden="true">!</div>
-    <h2>Falha na geração</h2>
+    <h2>Falha no processamento</h2>
     <p>${message}</p>
   `;
   content.append(
@@ -214,7 +236,7 @@ export function showErrorState({ message, onTryAgain, onRetake }: ErrorOptions):
   return renderShell({
     stateClass: "error",
     title: "Vamos tentar de novo",
-    subtitle: "A foto continua disponivel para uma nova tentativa.",
+    subtitle: "A foto continua disponivel para uma nova tentativa local.",
     content,
   });
 }
@@ -224,13 +246,13 @@ function renderShell({ stateClass, title, subtitle, selectedStyle, content }: Sh
   screen.className = `screen screen--${stateClass}`;
 
   const statusChip = selectedStyle
-    ? `<div class="status-chip" aria-label="Estilo selecionado"><span></span>${selectedStyle.title}</div>`
+    ? `<div class="status-chip" aria-label="Estilo selecionado"><span></span>${selectedStyle.name}</div>`
     : "";
 
   screen.innerHTML = `
     <header class="screen-header">
       <div>
-        <span class="event-pill">Cabine IA</span>
+        <span class="event-pill">Cabine local</span>
         <h1>${title}</h1>
         <p>${subtitle}</p>
       </div>
@@ -239,7 +261,6 @@ function renderShell({ stateClass, title, subtitle, selectedStyle, content }: Sh
   `;
 
   screen.querySelector(".screen-header > div")?.prepend(renderBrandHeader({ small: true }));
-
   screen.append(content);
   return screen;
 }
@@ -251,18 +272,4 @@ function createButton(label: string, onClick: () => void, className: string): HT
   button.textContent = label;
   button.addEventListener("click", onClick);
   return button;
-}
-
-function createLinkButton(
-  label: string,
-  href: string,
-  className: string,
-  download = false,
-): HTMLAnchorElement {
-  const link = document.createElement("a");
-  link.className = className;
-  link.href = href;
-  link.textContent = label;
-  if (download) link.setAttribute("download", "cabine-ia-resultado.jpg");
-  return link;
 }
