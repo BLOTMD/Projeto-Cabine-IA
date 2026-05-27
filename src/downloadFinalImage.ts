@@ -1,26 +1,22 @@
-const FINAL_IMAGE_FILENAME = "ska-tech-hub-foto.png";
+export async function downloadFinalImage(imageUrlOrData: string): Promise<void> {
+  const imageSource = imageUrlOrData.trim();
 
-export async function downloadFinalImage(imageDataUrl: string): Promise<void> {
+  if (!imageSource) {
+    throw new Error("Nenhuma imagem final disponível para download.");
+  }
+
   let objectUrl: string | undefined;
 
   try {
-    const blob = await imageSourceToBlob(imageDataUrl);
-    const file = new File([blob], FINAL_IMAGE_FILENAME, { type: blob.type || "image/png" });
-
-    if (canShareFile(file)) {
-      await navigator.share({
-        files: [file],
-        title: "Foto SKA Tech Hub",
-        text: "Imagem gerada na Cabine IA.",
-      });
-      return;
+    const blob = await imageSourceToBlob(imageSource);
+    objectUrl = URL.createObjectURL(blob);
+    triggerAnchorDownload(objectUrl, createFinalImageFilename());
+  } catch (error) {
+    if (error instanceof Error && error.message === "Nenhuma imagem final disponível para download.") {
+      throw error;
     }
 
-    const downloadUrl = URL.createObjectURL(blob);
-    objectUrl = downloadUrl;
-    triggerAnchorDownload(downloadUrl, FINAL_IMAGE_FILENAME);
-  } catch {
-    openImageFallback(imageDataUrl, objectUrl);
+    throw new Error("Não foi possível baixar a imagem.");
   } finally {
     const urlToRevoke = objectUrl;
     if (urlToRevoke) {
@@ -31,13 +27,24 @@ export async function downloadFinalImage(imageDataUrl: string): Promise<void> {
 
 async function imageSourceToBlob(source: string): Promise<Blob> {
   if (source.startsWith("data:")) return dataUrlToBlob(source);
-  if (source.startsWith("blob:") || source.startsWith("http://") || source.startsWith("https://")) {
-    const response = await fetch(source);
-    if (!response.ok) throw new Error("Nao foi possivel carregar a imagem final.");
-    return response.blob();
+
+  const response = await fetch(resolveImageFetchUrl(source));
+  if (!response.ok) throw new Error("Não foi possível carregar a imagem final.");
+
+  return response.blob();
+}
+
+function resolveImageFetchUrl(source: string): string {
+  if (source.startsWith("blob:")) return source;
+
+  const url = new URL(source, window.location.href);
+  const pathWithoutTrailingSlash = url.pathname.replace(/\/+$/, "");
+
+  if (/^\/download\/[^/]+\.png$/i.test(pathWithoutTrailingSlash)) {
+    url.pathname = `${pathWithoutTrailingSlash}/file`;
   }
 
-  throw new Error("Formato de imagem final nao suportado.");
+  return url.toString();
 }
 
 function dataUrlToBlob(dataUrl: string): Blob {
@@ -55,14 +62,21 @@ function dataUrlToBlob(dataUrl: string): Blob {
   return new Blob([bytes], { type: mime });
 }
 
-function canShareFile(file: File): boolean {
-  return Boolean(
-    typeof navigator.share === "function" &&
-      typeof navigator.canShare === "function" &&
-      navigator.canShare({
-        files: [file],
-      }),
-  );
+function createFinalImageFilename(date = new Date()): string {
+  const parts = [
+    date.getFullYear(),
+    padDatePart(date.getMonth() + 1),
+    padDatePart(date.getDate()),
+    padDatePart(date.getHours()),
+    padDatePart(date.getMinutes()),
+    padDatePart(date.getSeconds()),
+  ];
+
+  return `cabine-ia-${parts[0]}-${parts[1]}-${parts[2]}-${parts[3]}-${parts[4]}-${parts[5]}.png`;
+}
+
+function padDatePart(value: number): string {
+  return String(value).padStart(2, "0");
 }
 
 function triggerAnchorDownload(href: string, filename: string): void {
@@ -73,13 +87,4 @@ function triggerAnchorDownload(href: string, filename: string): void {
   document.body.append(link);
   link.click();
   link.remove();
-}
-
-function openImageFallback(imageDataUrl: string, objectUrl?: string): void {
-  const fallbackUrl = objectUrl ?? imageDataUrl;
-  const opened = window.open(fallbackUrl, "_blank", "noopener,noreferrer");
-
-  if (!opened) {
-    window.alert("Nao foi possivel baixar a imagem. Abra pelo QR Code ou tente novamente.");
-  }
 }

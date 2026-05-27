@@ -25,6 +25,7 @@ type AppModel = {
   screen: AppScreen;
   capturedPhoto?: CapturedPhoto;
   selectedStyle: PhotoTemplate;
+  customPrompt: string;
   result?: ProcessedPhotoResult;
   errorMessage?: string;
   isProcessing: boolean;
@@ -41,6 +42,7 @@ const rootElement: HTMLElement = app;
 const model: AppModel = {
   screen: "home",
   selectedStyle: AI_STYLES[0],
+  customPrompt: "",
   isProcessing: false,
 };
 
@@ -78,6 +80,8 @@ function showCamera(): void {
   model.screen = "camera";
   processingController?.stop();
   processingController = undefined;
+  cameraController?.stop();
+  cameraController = undefined;
 
   cameraController = createCameraScreen({
     onBack: showHome,
@@ -105,6 +109,8 @@ function showStyleSelection(): void {
   model.isProcessing = false;
   processingController?.stop();
   processingController = undefined;
+  cameraController?.stop();
+  cameraController = undefined;
 
   render(
     showStyleSelectionState({
@@ -112,6 +118,14 @@ function showStyleSelection(): void {
       selectedStyle: model.selectedStyle,
       onSelectStyle: (style) => {
         model.selectedStyle = style;
+        showStyleSelection();
+      },
+      customPrompt: model.customPrompt,
+      onCustomPromptChange: (prompt) => {
+        model.customPrompt = prompt;
+      },
+      onUseCustomPrompt: () => {
+        model.selectedStyle = AI_STYLES.find((style) => style.id === "prompt-personalizado") ?? model.selectedStyle;
         showStyleSelection();
       },
       onGenerate: () => void generateCurrentPhoto(),
@@ -123,6 +137,11 @@ function showStyleSelection(): void {
 async function generateCurrentPhoto(): Promise<void> {
   if (!model.capturedPhoto || model.isProcessing) return;
 
+  if (model.selectedStyle.id === "prompt-personalizado" && !model.customPrompt.trim()) {
+    window.alert("Digite um prompt personalizado antes de gerar.");
+    return;
+  }
+
   model.screen = "processing";
   model.isProcessing = true;
   const processing = showProcessingState(model.selectedStyle);
@@ -130,7 +149,11 @@ async function generateCurrentPhoto(): Promise<void> {
   render(processing.element);
 
   try {
-    const result = await generatePhotoWithAiOrFallback(model.capturedPhoto, model.selectedStyle);
+    const result = await generatePhotoWithAiOrFallback(
+      model.capturedPhoto,
+      model.selectedStyle,
+      model.customPrompt,
+    );
     try {
       await saveGeneratedResult(result);
       revokeResultUrls(model.result);
@@ -164,14 +187,19 @@ async function generateCurrentPhoto(): Promise<void> {
 async function generatePhotoWithAiOrFallback(
   photo: CapturedPhoto,
   style: PhotoTemplate,
+  customPrompt: string,
 ): Promise<ProcessedPhotoResult> {
   const photoForApi = await ensureDataUrlPhoto(photo);
 
   try {
-    const aiImageUrl = await generateAiPhoto(photoForApi.dataUrl, style.id);
+    const aiResult = await generateAiPhoto(
+      photoForApi.dataUrl,
+      style.id,
+      style.id === "prompt-personalizado" ? customPrompt : undefined,
+    );
     const framedResult = await processPhotoLocally(
       {
-        dataUrl: aiImageUrl,
+        dataUrl: aiResult.imageUrl,
         createdAt: photoForApi.createdAt,
       },
       style,
@@ -184,7 +212,8 @@ async function generatePhotoWithAiOrFallback(
     return {
       ...framedResult,
       originalImageUrl: photoForApi.dataUrl,
-      aiGenerated: true,
+      aiGenerated: aiResult.aiGenerated,
+      warning: aiResult.warning ?? framedResult.warning,
     };
   } catch (error) {
     const fallback = await processPhotoLocally(photoForApi, style, {
@@ -239,6 +268,7 @@ function startNewPhoto(): void {
   model.result = undefined;
   model.errorMessage = undefined;
   model.selectedStyle = AI_STYLES[0];
+  model.customPrompt = "";
   showCamera();
 }
 

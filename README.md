@@ -1,56 +1,54 @@
-# Cabine IA com Gemini
+# Fotos de IA com Gemini
 
-Frontend Vite + TypeScript para uma cabine de fotos com IA. O frontend pode ser publicado no Cloudflare Pages. O backend Node/Express continua separado, porque a chave do Gemini precisa ficar somente no servidor.
+App Vite + TypeScript para tirar uma foto, escolher um estilo e gerar uma imagem com IA. O frontend pode ser publicado como site estatico, mas a chamada ao Gemini fica no backend Node/Express para proteger a chave.
 
-## Requisitos
+## Importante sobre a chave Gemini
 
-- Node.js instalado
-- Backend publicado em HTTPS
-- Chave do Gemini configurada somente no backend
-- Camera permitida no navegador
+Use `GEMINI_API_KEY` no `.env` do backend.
 
-## Instalar
+Nao use `VITE_GEMINI_API_KEY`. Variaveis com prefixo `VITE_` entram no bundle do navegador e ficam publicas.
 
-```bash
-npm install
+O backend valida a chave antes da chamada:
+
+```text
+GEMINI_API_KEY precisa existir
+GEMINI_API_KEY normalmente comeca com AIza
+placeholders sao recusados
 ```
 
-## Configurar ambiente
+No log, o servidor mostra apenas diagnostico seguro:
 
-Arquivo `.env` para desenvolvimento/build do frontend:
-
-```env
-VITE_API_URL=https://seu-backend-aqui.com
-VITE_BASE_PATH=/
+```text
+exists=true startsWithAIza=true length=... first4=AIza
 ```
 
-Para testar localmente com o backend da sua maquina:
+## Configurar
+
+Exemplo de `.env` local:
 
 ```env
 VITE_API_URL=http://localhost:3000
 VITE_BASE_PATH=/
-```
 
-Arquivo `.env` do backend:
-
-```env
-GEMINI_API_KEY=sua_chave_gemini_aqui
+GEMINI_API_KEY=sua_chave_real_do_google_ai_studio
 GEMINI_MODEL=gemini-2.5-flash
 GEMINI_IMAGE_MODEL=gemini-2.5-flash-image
-PUBLIC_BASE_URL=https://seu-backend-aqui.com
-PUBLIC_HOST=seu-backend-aqui.com
+PUBLIC_HOST=127.0.0.1
 PORT=3000
 AI_PROVIDER=gemini
 AI_MOCK_MODE=false
 ```
 
-Nunca coloque `GEMINI_API_KEY` no frontend ou no Cloudflare Pages. O Pages hospeda arquivos estaticos e nao protege segredos de frontend.
-
-## Rodar localmente
-
-Para rodar backend e frontend juntos:
+Depois de mudar o `.env`, reinicie o servidor:
 
 ```bash
+npm run dev:all
+```
+
+## Rodar
+
+```bash
+npm install
 npm run dev:all
 ```
 
@@ -60,119 +58,55 @@ Abra:
 http://localhost:5173
 ```
 
-## Publicar no Cloudflare Pages
-
-No painel do Cloudflare Pages, conecte o repositorio e use:
-
-```text
-Build command: npm run build
-Build output directory: dist
-Root directory: /
-```
-
-Em Settings -> Environment variables, configure:
-
-```text
-VITE_API_URL=https://seu-backend-aqui.com
-VITE_BASE_PATH=/
-```
-
-O arquivo `wrangler.toml` tambem aponta o output para `dist`, entao o deploy por terminal pode ser feito com:
-
-```bash
-npm run deploy:cloudflare
-```
-
-Para testar o build no ambiente local do Cloudflare:
-
-```bash
-npm run preview:cloudflare
-```
-
 ## Backend
 
-O Cloudflare Pages publica apenas o frontend estatico. Este projeto ainda precisa de um backend separado para:
-
-- guardar `GEMINI_API_KEY`;
-- chamar o Gemini;
-- salvar imagens geradas;
-- servir a pagina de download do QR Code.
-
-Opcoes praticas para o backend:
-
-- manter o backend Node/Express em um servidor/VPS com HTTPS;
-- publicar em Render, Railway, Fly.io ou serviço equivalente;
-- usar Cloudflare Tunnel apontando para o backend local durante testes.
-
-Depois de publicar o backend, coloque a URL HTTPS dele em `VITE_API_URL`.
-
-Se usar Cloudflare Tunnel, exponha tambem o backend. Exemplo:
-
-```bash
-cloudflared tunnel --url http://localhost:3000
-```
-
-Depois configure:
-
-```env
-VITE_API_URL=https://backend-alguma-coisa.trycloudflare.com
-PUBLIC_BASE_URL=https://backend-alguma-coisa.trycloudflare.com
-```
-
-`VITE_API_URL` e usado pelo frontend para chamar `/api/generate-ai-photo` e `/api/photos`.
-`PUBLIC_BASE_URL` e usado pelo backend para devolver links publicos de `/download` e `/uploads` para o QR Code.
-
-Sem `PUBLIC_BASE_URL`, o backend volta ao modo antigo e monta URLs com `PUBLIC_HOST` e `PORT`.
-
-## Camera no Cloudflare
-
-Cloudflare Pages usa HTTPS, entao a camera pode funcionar no dominio `*.pages.dev` ou em dominio proprio. Se a camera nao abrir, verifique a permissao do navegador e se o site realmente esta em HTTPS.
-
-## GitHub Pages opcional
-
-O workflow de GitHub Pages continua existindo em:
+Rotas principais:
 
 ```text
-.github/workflows/deploy.yml
+GET  /api/health
+POST /api/generate-ai-photo
+POST /api/photos
+GET  /download/:filename
 ```
 
-Ele usa `VITE_BASE_PATH=/Projeto-Cabine-IA/` somente durante o build do GitHub Pages. Para Cloudflare Pages, mantenha `VITE_BASE_PATH=/`.
-
-URL esperada no GitHub Pages:
-
-```text
-https://blotmd.github.io/Projeto-Cabine-IA/
-```
-
-## Fluxo
-
-```text
-Camera
--> captura da foto
--> escolha do estilo
--> POST ${VITE_API_URL}/api/generate-ai-photo
--> backend melhora o prompt com Gemini
--> backend envia imagem + prompt final para Gemini
--> backend salva em server/uploads/
--> frontend mostra a imagem final
--> QR Code aponta para pagina de download do backend
-```
+`/api/health` inclui diagnostico seguro da chave Gemini, sem imprimir a chave completa.
 
 ## Gemini
 
-O Gemini melhora o prompt do estilo escolhido e gera a imagem final no backend.
-
-Se `GEMINI_API_KEY` nao estiver configurada ou se Gemini falhar, o frontend usa o processamento local como fallback.
-
-Servicos responsaveis:
+Endpoint REST usado pelo backend:
 
 ```text
-server/geminiPromptService.ts
-server/geminiImageService.ts
+https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_IMAGE_MODEL}:generateContent
 ```
 
-## Build
+Header usado:
 
-```bash
-npm run build
+```text
+x-goog-api-key: GEMINI_API_KEY
 ```
+
+Modelo padrao de imagem:
+
+```text
+gemini-2.5-flash-image
+```
+
+Esse modelo suporta geracao/edicao de imagem com texto + imagem de entrada na API Gemini.
+
+## Publicar
+
+No Cloudflare Pages, publique `dist` e configure:
+
+```text
+VITE_API_URL=https://url-publica-do-backend
+VITE_BASE_PATH=/
+```
+
+No servidor do backend, configure:
+
+```text
+GEMINI_API_KEY=sua_chave_real
+PUBLIC_BASE_URL=https://url-publica-do-backend
+```
+
+Mantenha `.env` fora do Git. Ele ja esta no `.gitignore`.

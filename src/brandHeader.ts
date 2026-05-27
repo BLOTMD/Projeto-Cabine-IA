@@ -14,11 +14,29 @@ export function renderBrandHeader({ small = false }: BrandHeaderOptions = {}): H
 
   const title = document.createElement("span");
   title.className = "brand-title";
-  title.textContent = "SKA Tech Hub";
+  title.setAttribute("aria-label", "SKA Tech Hub");
+
+  const ska = document.createElement("span");
+  ska.className = "brand-title__ska";
+  ska.textContent = "SKA";
+
+  const tech = document.createElement("span");
+  tech.className = "brand-title__tech";
+  tech.textContent = "TECH";
+
+  const hub = document.createElement("span");
+  hub.className = "brand-title__hub";
+  hub.textContent = "hub";
+
+  const arrows = document.createElement("span");
+  arrows.className = "brand-title__arrows";
+  arrows.setAttribute("aria-hidden", "true");
+  arrows.textContent = "»";
+
+  title.append(ska, tech, hub, arrows);
 
   logo.addEventListener("error", () => {
     logo.remove();
-    title.classList.add("is-visible");
   });
 
   brand.append(logo, title);

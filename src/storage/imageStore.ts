@@ -1,4 +1,4 @@
-const DB_NAME = "cabine-ia-image-store";
+const DB_NAME = "fotos-de-ia-image-store";
 const DB_VERSION = 1;
 const STORE_NAME = "images";
 const DEFAULT_MAX_AGE_HOURS = 24;

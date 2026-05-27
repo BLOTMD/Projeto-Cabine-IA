@@ -1,5 +1,4 @@
 import { renderBrandHeader } from "./brandHeader";
-import { downloadFinalImage } from "./downloadFinalImage";
 import { createQRCode, createQrWarning, isPublicImageUrl } from "./qr/qrCode";
 import { createStyleSelector } from "./styleSelector";
 import { uploadFinalPhoto } from "./storage/uploadPhoto";
@@ -23,7 +22,10 @@ type ShellOptions = {
 type StyleSelectionOptions = {
   photo: CapturedPhoto;
   selectedStyle: PhotoTemplate;
+  customPrompt: string;
   onSelectStyle: (style: PhotoTemplate) => void;
+  onCustomPromptChange: (prompt: string) => void;
+  onUseCustomPrompt: () => void;
   onGenerate: () => void;
   onRetake: () => void;
 };
@@ -48,7 +50,10 @@ export function showPreviewState(options: StyleSelectionOptions): HTMLElement {
 export function showStyleSelectionState({
   photo,
   selectedStyle,
+  customPrompt,
   onSelectStyle,
+  onCustomPromptChange,
+  onUseCustomPrompt,
   onGenerate,
   onRetake,
 }: StyleSelectionOptions): HTMLElement {
@@ -60,7 +65,6 @@ export function showStyleSelectionState({
   photoPanel.innerHTML = `
     <span class="eyebrow">Foto capturada</span>
     <img src="${photo.dataUrl}" alt="Previa da foto capturada" />
-    <p class="privacy-note">Sua foto sera enviada ao backend local para gerar a imagem com IA.</p>
   `;
 
   const controls = document.createElement("div");
@@ -78,6 +82,27 @@ export function showStyleSelectionState({
       onSelect: onSelectStyle,
     }),
   );
+
+  const customPromptPanel = document.createElement("div");
+  customPromptPanel.className = "custom-prompt-panel";
+
+  const customPromptInput = document.createElement("textarea");
+  customPromptInput.className = "custom-prompt-input";
+  customPromptInput.placeholder = "Digite seu proprio prompt...";
+  customPromptInput.value = customPrompt;
+  customPromptInput.rows = 4;
+  customPromptInput.addEventListener("input", () => {
+    onCustomPromptChange(customPromptInput.value);
+  });
+
+  const useCustomPromptButton = createButton(
+    "Usar prompt personalizado",
+    onUseCustomPrompt,
+    `button ${selectedStyle.id === "prompt-personalizado" ? "button--primary" : "button--ghost"}`,
+  );
+
+  customPromptPanel.append(customPromptInput, useCustomPromptButton);
+  controls.append(customPromptPanel);
 
   const actions = document.createElement("div");
   actions.className = "action-row";
@@ -138,7 +163,6 @@ export function showResultState({ result, onNewPhoto, onChooseAnotherStyle, onPr
     <div class="image-card">
       <span class="eyebrow">Original</span>
       <img src="${result.originalImageUrl}" alt="Foto original capturada" />
-      <p class="image-load-status">Foto capturada com sucesso.</p>
     </div>
   `;
 
@@ -153,9 +177,11 @@ export function showResultState({ result, onNewPhoto, onChooseAnotherStyle, onPr
   resultImage.alt = "Imagem final processada localmente";
   resultImage.src = result.processedImageUrl;
 
-  const statusText = document.createElement("p");
-  statusText.className = "image-load-status";
-  statusText.textContent = getResultStatusText(result);
+  const statusText = result.warning ? document.createElement("p") : undefined;
+  if (statusText) {
+    statusText.className = "image-load-status";
+    statusText.textContent = result.warning ?? "";
+  }
 
   const downloadPanel = document.createElement("aside");
   downloadPanel.className = "download-panel";
@@ -164,36 +190,25 @@ export function showResultState({ result, onNewPhoto, onChooseAnotherStyle, onPr
   qrContainer.className = "qr-slot";
   qrContainer.append(createQrWarning("Preparando QR Code..."));
 
-  const downloadButton = createButton("Baixar imagem", () => {
-    void handleFinalImageDownload(result.processedImageUrl);
-  }, "button button--primary button--download");
   downloadPanel.append(
     qrContainer,
-    downloadButton,
     createButton("Imprimir", onPrint, "button button--ghost"),
     createButton("Outro estilo", onChooseAnotherStyle, "button button--ghost"),
     createButton("Nova foto", onNewPhoto, "button button--ghost"),
   );
 
-  generatedCard.append(generatedLabel, resultImage, statusText);
+  generatedCard.append(generatedLabel, resultImage);
+  if (statusText) generatedCard.append(statusText);
   content.append(generatedCard, downloadPanel);
   void renderQrCode(result, qrContainer);
 
   return renderShell({
     stateClass: "result",
     title: "Sua imagem esta pronta",
-    subtitle: "Baixe o PNG ou escaneie o QR Code para abrir a pagina de salvamento.",
+    subtitle: "Escaneie o QR Code para abrir a pagina de salvamento.",
     selectedStyle: result.style,
     content,
   });
-}
-
-async function handleFinalImageDownload(imageDataUrl: string): Promise<void> {
-  try {
-    await downloadFinalImage(imageDataUrl);
-  } catch {
-    window.alert("Nao foi possivel baixar a imagem. Tente novamente ou use o QR Code.");
-  }
 }
 
 async function renderQrCode(result: ProcessedPhotoResult, container: HTMLElement): Promise<void> {
@@ -211,13 +226,6 @@ async function renderQrCode(result: ProcessedPhotoResult, container: HTMLElement
       createQrWarning(`QR Code indisponivel: ${message}`),
     );
   }
-}
-
-function getResultStatusText(result: ProcessedPhotoResult): string {
-  if (result.warning) return result.warning;
-  if (result.aiGenerated) return "Imagem estilizada pelo Gemini e salva no servidor local.";
-  if (result.segmentationUsed) return "Pessoa recortada com MediaPipe e template aplicado.";
-  return "Template aplicado sem recorte perfeito.";
 }
 
 export function showErrorState({ message, onTryAgain, onRetake }: ErrorOptions): HTMLElement {
@@ -252,7 +260,7 @@ function renderShell({ stateClass, title, subtitle, selectedStyle, content }: Sh
   screen.innerHTML = `
     <header class="screen-header">
       <div>
-        <span class="event-pill">Cabine local</span>
+        <span class="event-pill">Fotos de IA local</span>
         <h1>${title}</h1>
         <p>${subtitle}</p>
       </div>

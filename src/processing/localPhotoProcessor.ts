@@ -1,6 +1,5 @@
 import { renderPhotoTemplate } from "../editor/canvasEditor";
 import { getPhotoTemplate } from "../editor/templates";
-import { segmentPerson } from "../segmentation/personSegmenter";
 import type { CapturedPhoto, LocalProcessingOptions, PhotoTemplate, ProcessedPhotoResult } from "../types";
 
 export async function processPhotoLocally(
@@ -9,7 +8,11 @@ export async function processPhotoLocally(
   options: LocalProcessingOptions = {},
 ): Promise<ProcessedPhotoResult> {
   const sourceImage = await loadImage(photo.dataUrl);
-  const segmentation = await segmentPerson(sourceImage);
+  const segmentation = {
+    width: sourceImage.width,
+    height: sourceImage.height,
+    didSegment: false,
+  };
   const processedImageUrl = await renderPhotoTemplate(photo, template, segmentation, options);
 
   return {
@@ -19,8 +22,7 @@ export async function processPhotoLocally(
     styleId: template.id,
     style: getPhotoTemplate(template.id),
     createdAt: new Date().toISOString(),
-    segmentationUsed: segmentation.didSegment,
-    warning: segmentation.error,
+    segmentationUsed: false,
   };
 }
 

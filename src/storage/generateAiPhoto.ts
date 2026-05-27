@@ -1,10 +1,23 @@
 type GenerateAiPhotoResponse = {
   success?: boolean;
   imageUrl?: string;
+  aiGenerated?: boolean;
+  warning?: string;
+  errorKind?: string;
   error?: string;
 };
 
-export async function generateAiPhoto(dataUrl: string, style: string): Promise<string> {
+type GenerateAiPhotoResult = {
+  imageUrl: string;
+  aiGenerated: boolean;
+  warning?: string;
+};
+
+export async function generateAiPhoto(
+  dataUrl: string,
+  style: string,
+  customPrompt?: string,
+): Promise<GenerateAiPhotoResult> {
   const apiBaseUrl = getApiBaseUrl();
   let response: Response;
 
@@ -15,27 +28,51 @@ export async function generateAiPhoto(dataUrl: string, style: string): Promise<s
       body: JSON.stringify({
         imageDataUrl: dataUrl,
         style,
+        customPrompt,
       }),
     });
   } catch (error) {
     console.warn("Falha ao conectar ao backend de IA.", error);
     throw new Error(
-      `Backend inacessivel em ${apiBaseUrl}. Verifique se o Cloudflare Tunnel tambem aponta para o backend e se VITE_API_URL usa HTTPS publico.`,
+      `Erro de rede: backend inacessivel em ${apiBaseUrl}. Verifique se o servidor esta rodando e se VITE_API_URL aponta para o backend correto.`,
     );
   }
 
   const data = (await response.json().catch(() => ({}))) as GenerateAiPhotoResponse;
 
   if (!response.ok || !data.success || !data.imageUrl) {
-    throw new Error(data.error ? `Erro da IA/backend: ${data.error}` : "Erro da IA/backend: resposta invalida.");
+    throw new Error(formatBackendError(data));
   }
 
-  return data.imageUrl;
+  return {
+    imageUrl: data.imageUrl,
+    aiGenerated: data.aiGenerated !== false,
+    warning: data.warning,
+  };
+}
+
+function formatBackendError(data: GenerateAiPhotoResponse): string {
+  switch (data.errorKind) {
+    case "missing_api_key":
+      return data.error ?? "Chave Gemini ausente. Verifique GEMINI_API_KEY no .env do backend e reinicie o servidor.";
+    case "invalid_api_key":
+      return data.error ?? "Chave Gemini invalida. Gere uma nova chave no Google AI Studio.";
+    case "model_error":
+      return data.error ?? "Modelo Gemini indisponivel ou incompativel com geracao de imagem.";
+    case "quota_error":
+      return data.error ?? "Limite ou quota do Gemini excedido.";
+    case "network_error":
+      return data.error ?? "Erro de rede ao chamar o Gemini.";
+    case "empty_image_response":
+      return data.error ?? "O Gemini respondeu, mas nao retornou uma imagem.";
+    default:
+      return data.error ? `Erro da IA/backend: ${data.error}` : "Erro da IA/backend: resposta invalida.";
+  }
 }
 
 function getApiBaseUrl(): string {
   const configuredUrl = import.meta.env.VITE_API_URL?.trim();
   if (configuredUrl) return configuredUrl.replace(/\/$/, "");
 
-  throw new Error("Configure VITE_API_URL com a URL publica do backend.");
+  return window.location.origin;
 }

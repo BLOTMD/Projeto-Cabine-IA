@@ -13,7 +13,7 @@ export function createHomeScreen({ onStart }: HomeScreenCallbacks): HTMLElement 
   hero.innerHTML = `
     <div class="home-hero__content">
       <span class="event-pill">Experiência com IA</span>
-      <h1>Cabine IA</h1>
+      <h1>Fotos de IA</h1>
       <p>Tire uma foto, escolha um estilo e receba uma imagem transformada por IA.</p>
     </div>
     <div class="home-visual" aria-hidden="true">
@@ -73,7 +73,7 @@ export function createHomeScreen({ onStart }: HomeScreenCallbacks): HTMLElement 
   const privacy = document.createElement("p");
   privacy.className = "privacy-note privacy-note--home";
   privacy.textContent =
-    "Ao continuar, você autoriza o uso da sua foto apenas para gerar sua imagem nesta cabine.";
+    "Ao continuar, você autoriza o uso da sua foto apenas para gerar sua imagem no Fotos de IA.";
 
   hero.append(actions, privacy);
   screen.append(hero, info);

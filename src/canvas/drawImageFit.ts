@@ -38,34 +38,19 @@ export function drawImageFit(
 export function drawVisibleVideoFrame(
   context: CanvasRenderingContext2D,
   video: HTMLVideoElement,
-  frame: DOMRect,
+  _frame: DOMRect,
   mirror: boolean,
 ): void {
   const sourceWidth = video.videoWidth;
   const sourceHeight = video.videoHeight;
   const targetWidth = context.canvas.width;
   const targetHeight = context.canvas.height;
-  const sourceRatio = sourceWidth / sourceHeight;
-  const targetRatio = frame.width / frame.height;
-
-  let sx = 0;
-  let sy = 0;
-  let sWidth = sourceWidth;
-  let sHeight = sourceHeight;
-
-  if (sourceRatio > targetRatio) {
-    sWidth = sourceHeight * targetRatio;
-    sx = (sourceWidth - sWidth) / 2;
-  } else {
-    sHeight = sourceWidth / targetRatio;
-    sy = (sourceHeight - sHeight) / 2;
-  }
 
   context.save();
   if (mirror) {
     context.translate(targetWidth, 0);
     context.scale(-1, 1);
   }
-  context.drawImage(video, sx, sy, sWidth, sHeight, 0, 0, targetWidth, targetHeight);
+  context.drawImage(video, 0, 0, sourceWidth, sourceHeight, 0, 0, targetWidth, targetHeight);
   context.restore();
 }

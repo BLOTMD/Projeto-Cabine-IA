@@ -8,10 +8,10 @@ import {
   saveImageBlob,
 } from "./imageStore";
 
-const PHOTO_META_KEY = "cabine-ia:foto-capturada-meta";
-const RESULT_META_KEY = "cabine-ia:resultado-meta";
-const PHOTO_ID_KEY = "cabine-ia:fotoCapturadaId";
-const RESULT_ID_KEY = "cabine-ia:resultadoId";
+const PHOTO_META_KEY = "fotos-de-ia:foto-capturada-meta";
+const RESULT_META_KEY = "fotos-de-ia:resultado-meta";
+const PHOTO_ID_KEY = "fotos-de-ia:fotoCapturadaId";
+const RESULT_ID_KEY = "fotos-de-ia:resultadoId";
 
 type CapturedPhotoMeta = {
   imageId: string;
@@ -47,7 +47,7 @@ export async function saveCapturedPhoto(photo: CapturedPhoto): Promise<void> {
     }
   } catch (error) {
     console.warn("Nao foi possivel salvar a foto capturada no IndexedDB.", error);
-    throw new Error("Nao foi possivel salvar a foto no navegador. A cabine continua funcionando nesta tela.");
+    throw new Error("Nao foi possivel salvar a foto no navegador. O Fotos de IA continua funcionando nesta tela.");
   }
 }
 

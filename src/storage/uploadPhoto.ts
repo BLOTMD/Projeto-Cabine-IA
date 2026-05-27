@@ -43,5 +43,5 @@ function getUploadEndpoint(): string {
   const configuredUrl = import.meta.env.VITE_API_URL?.trim();
   if (configuredUrl) return `${configuredUrl.replace(/\/$/, "")}/api/photos`;
 
-  throw new Error("Configure VITE_API_URL com a URL publica do backend.");
+  return `${window.location.origin}/api/photos`;
 }

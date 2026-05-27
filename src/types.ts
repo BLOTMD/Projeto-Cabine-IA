@@ -12,11 +12,17 @@ export type CapturedPhoto = {
 };
 
 export type PhotoStyleId =
-  | "cyberpunk"
-  | "gamer"
-  | "industria40"
-  | "polaroid"
+  | "cyberpunk-profissional"
+  | "executivo-tech"
+  | "gamer-neon"
+  | "robotica-industria40"
   | "futurista"
+  | "super-heroi-tecnologico"
+  | "anime-tech"
+  | "ska-tech-hub-inovacao"
+  | "retrato-cinematografico"
+  | "teste-api"
+  | "prompt-personalizado"
   | "careca"
   | "barba"
   | "bigode"

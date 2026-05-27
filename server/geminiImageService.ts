@@ -1,70 +1,93 @@
 import fs from "node:fs/promises";
-import { GoogleGenAI, Modality, createPartFromBase64 } from "@google/genai";
+import {
+  GeminiServiceError,
+  classifyGeminiError,
+  getGeminiApiKey,
+  getGeminiImageModel,
+  parseGeminiErrorResponse,
+} from "./geminiConfig";
 import { buildImagePrompt } from "./promptBuilder";
 
 type GenerateStyledImageParams = {
   imagePath: string;
   style: string;
+  customPrompt?: string;
 };
 
 export async function generateStyledImageWithGemini({
   imagePath,
   style,
+  customPrompt,
 }: GenerateStyledImageParams): Promise<Buffer> {
   if (process.env.AI_MOCK_MODE?.toLowerCase() === "true") {
     return fs.readFile(imagePath);
   }
 
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY nao foi configurada no backend.");
-  }
-
-  const client = new GoogleGenAI({ apiKey });
-  const model = process.env.GEMINI_IMAGE_MODEL?.trim() || "gemini-2.5-flash-image";
-  const prompt = await buildImagePrompt(style);
+  const apiKey = getGeminiApiKey();
+  const model = getGeminiImageModel();
+  const prompt = await buildImagePrompt(style, customPrompt);
   const imageBase64 = await fs.readFile(imagePath, "base64");
 
   try {
-    const response = await client.models.generateContent({
-      model,
-      contents: [
-        {
-          role: "user",
-          parts: [
-            { text: prompt },
-            createPartFromBase64(imageBase64, "image/png"),
-          ],
-        },
-      ],
-      config: {
-        responseModalities: [Modality.IMAGE],
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
       },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: "user",
+            parts: [
+              {
+                inline_data: {
+                  mime_type: "image/png",
+                  data: imageBase64,
+                },
+              },
+              { text: prompt },
+            ],
+          },
+        ],
+        generationConfig: {
+          responseModalities: ["Image"],
+        },
+      }),
     });
 
+    if (!response.ok) {
+      throw await parseGeminiErrorResponse(response);
+    }
+
+    const data = (await response.json()) as GeminiGenerateContentResponse;
+    const imagePart = data.candidates?.[0]?.content?.parts?.find(
+      (part) => part.inlineData?.data || part.inline_data?.data,
+    );
     const generatedBase64 =
-      response.data ??
-      response.candidates?.[0]?.content?.parts?.find((part) => part.inlineData?.data)?.inlineData?.data;
+      imagePart?.inlineData?.data ?? imagePart?.inline_data?.data;
 
     if (!generatedBase64) {
-      throw new Error("O Gemini nao retornou imagem em base64.");
+      throw new GeminiServiceError("empty_image_response", "O Gemini respondeu, mas nao retornou imagem em base64.");
     }
 
     return Buffer.from(generatedBase64, "base64");
   } catch (error) {
-    if (error instanceof Error) {
-      throw new Error(`Gemini nao gerou a imagem: ${formatGeminiError(error.message)}`);
-    }
-
-    throw new Error("Gemini nao gerou a imagem.");
+    throw classifyGeminiError(error);
   }
 }
 
-function formatGeminiError(message: string): string {
-  try {
-    const parsed = JSON.parse(message) as { error?: { message?: string } };
-    return parsed.error?.message ?? message;
-  } catch {
-    return message;
-  }
-}
+type GeminiGenerateContentResponse = {
+  candidates?: Array<{
+    content?: {
+      parts?: Array<{
+        inlineData?: {
+          data?: string;
+        };
+        inline_data?: {
+          data?: string;
+        };
+      }>;
+    };
+  }>;
+};

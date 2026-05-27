@@ -1,10 +1,16 @@
 import type { PhotoTemplate } from "../types";
 
-const promptBase =
-  "Preserve the person's facial identity, expression, and original visible framing. Keep the full visible head and body area from the input, avoid cropping the top of the head, keep the person centered, and do not add extra people. Make the result fun, polished, suitable for a public technology event, and visually clear.";
+export const PRESERVE_ALL_PEOPLE_INSTRUCTION =
+  "Preserve todas as pessoas visiveis na imagem. Mantenha a quantidade de pessoas, rostos, corpos, poses, proporcoes, enquadramento e posicoes relativas. Nao remova, corte, substitua ou ignore nenhuma pessoa da foto.";
 
 function stylePrompt(instruction: string): string {
-  return `${instruction} ${promptBase}`;
+  return buildFinalPrompt(instruction);
+}
+
+export function buildFinalPrompt(stylePromptText: string, customPrompt?: string): string {
+  const prompt = (customPrompt?.trim() || stylePromptText.trim()).replace(/\s+/g, " ");
+  if (prompt.toLowerCase() === "ok") return "ok";
+  return `${prompt} ${PRESERVE_ALL_PEOPLE_INSTRUCTION}`;
 }
 
 function makeTemplate(
@@ -30,6 +36,105 @@ function makeTemplate(
 }
 
 export const PHOTO_TEMPLATES: PhotoTemplate[] = [
+  makeTemplate(
+    "cyberpunk-profissional",
+    "Cyberpunk Profissional",
+    "Personagens futuristas com neon e visual cinematografico.",
+    "Transforme todas as pessoas visiveis na foto em personagens cyberpunk futuristas. Preserve a quantidade de pessoas, rostos, poses e posicao relativa de cada pessoa. Nao remova ninguem da imagem. Use iluminacao neon, detalhes tecnologicos, fundo urbano futurista e estetica cinematografica realista.",
+    "CYBERPUNK",
+    ["#030712", "#111827", "#38e8ff"],
+    "rgba(56, 232, 255, 0.92)",
+  ),
+  makeTemplate(
+    "executivo-tech",
+    "Executivo Tech",
+    "Profissionais de tecnologia em ambiente moderno de inovacao.",
+    "Transforme todas as pessoas visiveis na foto em profissionais de tecnologia em um ambiente moderno de inovacao. Preserve todas as pessoas, expressoes, enquadramento e posicao relativa. Use iluminacao profissional, fundo corporativo futurista e aparencia realista.",
+    "TECH",
+    ["#07111f", "#12324a", "#6dffb3"],
+    "rgba(109, 255, 179, 0.9)",
+  ),
+  makeTemplate(
+    "gamer-neon",
+    "Gamer Neon",
+    "Cenario gamer neon com clima de e-sports.",
+    "Transforme todas as pessoas visiveis na foto em jogadores profissionais de e-sports em um cenario gamer neon. Preserve todas as pessoas da imagem, sem cortar, remover ou substituir ninguem. Adicione luzes RGB, monitores, atmosfera competitiva e visual moderno.",
+    "GAMER",
+    ["#09090b", "#312e81", "#ef4444"],
+    "rgba(244, 63, 94, 0.92)",
+  ),
+  makeTemplate(
+    "robotica-industria40",
+    "Robotica / Industria 4.0",
+    "Laboratorio tecnologico com robos e paineis digitais.",
+    "Transforme todas as pessoas visiveis na foto em visitantes de um laboratorio de robotica e Industria 4.0. Preserve todos os rostos, corpos, poses e posicoes. Adicione robos, paineis digitais, maquinas inteligentes e ambiente tecnologico.",
+    "IND 4.0",
+    ["#061015", "#0f766e", "#22d3ee"],
+    "rgba(34, 211, 238, 0.92)",
+  ),
+  makeTemplate(
+    "astronauta",
+    "Astronauta",
+    "Trajes espaciais em uma base futurista.",
+    "Transforme todas as pessoas visiveis na foto em astronautas em uma base espacial futurista. Preserve todas as pessoas da foto, mantendo posicao, proporcao e enquadramento. Adicione trajes espaciais, iluminacao cinematografica e fundo espacial tecnologico.",
+    "ASTRO",
+    ["#020617", "#1e1b4b", "#38bdf8"],
+    "rgba(165, 243, 252, 0.9)",
+  ),
+  makeTemplate(
+    "super-heroi-tecnologico",
+    "Super-heroi Tecnologico",
+    "Armaduras futuristas e fundo epico cinematografico.",
+    "Transforme todas as pessoas visiveis na foto em super-herois tecnologicos. Preserve todas as pessoas, rostos, poses e enquadramento. Nao remova ninguem. Use armaduras futuristas, luzes de energia e fundo epico cinematografico.",
+    "HERO",
+    ["#111827", "#1d4ed8", "#facc15"],
+    "rgba(250, 204, 21, 0.9)",
+  ),
+  makeTemplate(
+    "anime-tech",
+    "Anime Tech",
+    "Personagens de anime com tema tecnologico.",
+    "Transforme todas as pessoas visiveis na foto em personagens de anime com tema tecnologico. Preserve a quantidade de pessoas, poses e posicao de cada uma. Nao remova nem substitua ninguem. Use fundo futurista, iluminacao vibrante e estilo anime limpo.",
+    "ANIME",
+    ["#18181b", "#7e22ce", "#22d3ee"],
+    "rgba(216, 180, 254, 0.9)",
+  ),
+  makeTemplate(
+    "ska-tech-hub-inovacao",
+    "SKA Tech Hub / Inovacao",
+    "Experiencia de inovacao com realidade virtual e industria digital.",
+    "Transforme todas as pessoas visiveis na foto em participantes de uma experiencia de inovacao tecnologica no SKA Tech Hub. Preserve todas as pessoas, enquadramento e expressoes. Adicione elementos de tecnologia, realidade virtual, impressao 3D, automacao e industria digital.",
+    "SKA TECH",
+    ["#052e16", "#0f766e", "#6dffb3"],
+    "rgba(109, 255, 179, 0.92)",
+  ),
+  makeTemplate(
+    "retrato-cinematografico",
+    "Retrato Cinematografico",
+    "Melhora profissional de luz, contraste, nitidez e cores.",
+    "Melhore a foto de todas as pessoas visiveis com aparencia cinematografica profissional. Preserve todas as pessoas, rostos, poses e fundo geral. Ajuste iluminacao, contraste, nitidez e cores sem remover ninguem.",
+    "CINEMA",
+    ["#111827", "#334155", "#e5e7eb"],
+    "rgba(203, 213, 225, 0.86)",
+  ),
+  makeTemplate(
+    "teste-api",
+    "Teste da API",
+    "Prompt minimo para validar se a API esta respondendo.",
+    "ok",
+    "TESTE",
+    ["#111827", "#1f2937", "#38e8ff"],
+    "rgba(56, 232, 255, 0.86)",
+  ),
+  makeTemplate(
+    "prompt-personalizado",
+    "Prompt personalizado",
+    "Use uma instrucao escrita na hora.",
+    "Use o prompt personalizado informado pelo usuario.",
+    "CUSTOM",
+    ["#0f172a", "#3b0764", "#6dffb3"],
+    "rgba(109, 255, 179, 0.9)",
+  ),
   makeTemplate(
     "careca",
     "Careca",
@@ -83,15 +188,6 @@ export const PHOTO_TEMPLATES: PhotoTemplate[] = [
     "ROCKSTAR",
     ["#09090b", "#3b0764", "#ef4444"],
     "rgba(244, 63, 94, 0.92)",
-  ),
-  makeTemplate(
-    "astronauta",
-    "Astronauta",
-    "Traje espacial e cenario futurista.",
-    "Transform the person into an astronaut wearing a clean space suit, with futuristic space station background and inspiring cinematic light.",
-    "ASTRONAUTA",
-    ["#020617", "#1e1b4b", "#38bdf8"],
-    "rgba(165, 243, 252, 0.9)",
   ),
   makeTemplate(
     "detetive",
