@@ -12,23 +12,49 @@ export function createHomeScreen({ onStart }: HomeScreenCallbacks): HTMLElement 
   hero.className = "home-hero";
   hero.innerHTML = `
     <div class="home-hero__content">
-      <span class="event-pill">Experiência com IA</span>
+      <span class="event-pill">EXPERI&Ecirc;NCIA COM IA</span>
       <h1>Fotos de IA</h1>
       <p>Tire uma foto, escolha um estilo e receba uma imagem transformada por IA.</p>
     </div>
-    <div class="home-visual" aria-hidden="true">
-      <div class="home-visual__frame">
-        <div class="person-guide person-guide--hero">
-          <div class="person-guide__center"></div>
-          <div class="person-guide__head"></div>
-          <div class="person-guide__shoulders"></div>
+    <div class="home-showcase">
+      <section id="como-funciona" class="steps-panel" aria-label="Como funciona">
+        <div class="step-card">
+          <span>1</span>
+          <strong>Enquadre-se</strong>
+          <p>Posicione seu rosto dentro da moldura, ajuste-se bem na c&acirc;mera e tire sua foto para iniciar a experi&ecirc;ncia.</p>
+        </div>
+        <div class="step-card">
+          <span>2</span>
+          <strong>Escolha seu estilo</strong>
+          <p>Selecione um visual criativo para transformar sua imagem com IA, escolhendo entre as op&ccedil;&otilde;es dispon&iacute;veis ou um prompt personalizado.</p>
+        </div>
+        <div class="step-card">
+          <span>3</span>
+          <strong>Baixe sua foto</strong>
+          <p>Escaneie o QR Code ou utilize a op&ccedil;&atilde;o de download para salvar a imagem final diretamente no seu celular.</p>
+        </div>
+      </section>
+      <div class="home-visual" aria-hidden="true">
+        <div class="home-visual__frame">
+          <span class="scanner-corner scanner-corner--top-left"></span>
+          <span class="scanner-corner scanner-corner--top-right"></span>
+          <span class="scanner-corner scanner-corner--bottom-left"></span>
+          <span class="scanner-corner scanner-corner--bottom-right"></span>
+          <div class="scanner-avatar">
+            <div class="scanner-avatar__head"></div>
+            <div class="scanner-avatar__body"></div>
+          </div>
+          <div class="home-visual__scan"></div>
         </div>
       </div>
-      <div class="home-visual__scan"></div>
+      <p class="privacy-note privacy-note--home">
+        Ao continuar, voc&ecirc; autoriza o uso da sua foto apenas para gerar sua imagem no Fotos de IA.
+      </p>
     </div>
   `;
 
-  hero.querySelector(".home-hero__content")?.prepend(renderBrandHeader());
+  const content = hero.querySelector(".home-hero__content");
+  content?.prepend(renderBrandHeader());
 
   const actions = document.createElement("div");
   actions.className = "home-actions";
@@ -36,46 +62,11 @@ export function createHomeScreen({ onStart }: HomeScreenCallbacks): HTMLElement 
   const startButton = document.createElement("button");
   startButton.type = "button";
   startButton.className = "button button--primary";
-  startButton.textContent = "Começar";
+  startButton.innerHTML = "Come&ccedil;ar";
   startButton.addEventListener("click", onStart);
 
-  const howButton = document.createElement("button");
-  howButton.type = "button";
-  howButton.className = "button button--ghost";
-  howButton.textContent = "Como funciona";
-  howButton.addEventListener("click", () => {
-    document.querySelector("#como-funciona")?.scrollIntoView({ behavior: "smooth", block: "center" });
-  });
-
-  actions.append(startButton, howButton);
-
-  const info = document.createElement("section");
-  info.id = "como-funciona";
-  info.className = "steps-panel";
-  info.innerHTML = `
-    <div>
-      <span>1</span>
-      <strong>Enquadre-se</strong>
-      <p>Posicione seu rosto dentro da moldura e tire sua foto.</p>
-    </div>
-    <div>
-      <span>2</span>
-      <strong>Escolha seu estilo</strong>
-      <p>Selecione um visual divertido para transformar sua imagem.</p>
-    </div>
-    <div>
-      <span>3</span>
-      <strong>Baixe sua foto</strong>
-      <p>Escaneie o QR Code para salvar a foto no celular.</p>
-    </div>
-  `;
-
-  const privacy = document.createElement("p");
-  privacy.className = "privacy-note privacy-note--home";
-  privacy.textContent =
-    "Ao continuar, você autoriza o uso da sua foto apenas para gerar sua imagem no Fotos de IA.";
-
-  hero.append(actions, privacy);
-  screen.append(hero, info);
+  actions.append(startButton);
+  content?.append(actions);
+  screen.append(hero);
   return screen;
 }

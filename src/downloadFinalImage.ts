@@ -62,21 +62,8 @@ function dataUrlToBlob(dataUrl: string): Blob {
   return new Blob([bytes], { type: mime });
 }
 
-function createFinalImageFilename(date = new Date()): string {
-  const parts = [
-    date.getFullYear(),
-    padDatePart(date.getMonth() + 1),
-    padDatePart(date.getDate()),
-    padDatePart(date.getHours()),
-    padDatePart(date.getMinutes()),
-    padDatePart(date.getSeconds()),
-  ];
-
-  return `cabine-ia-${parts[0]}-${parts[1]}-${parts[2]}-${parts[3]}-${parts[4]}-${parts[5]}.png`;
-}
-
-function padDatePart(value: number): string {
-  return String(value).padStart(2, "0");
+function createFinalImageFilename(): string {
+  return "foto-ska-ia.png";
 }
 
 function triggerAnchorDownload(href: string, filename: string): void {

@@ -5,7 +5,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { GeminiServiceError, formatGeminiDiagnosticsForLog, getGeminiApiKeyDiagnostics } from "./geminiConfig";
 import { generateStyledImageWithGemini } from "./geminiImageService";
-import { getPublicDownloadPageUrl, getPublicFileUrl, getPublicHost, pngDataUrlToBuffer, savePngFile } from "./uploadUtils";
+import {
+  dataUrlToImageFile,
+  getPublicDownloadPageUrl,
+  getPublicFileUrl,
+  getPublicHost,
+  pngDataUrlToBuffer,
+  saveImageFile,
+  savePngFile,
+} from "./uploadUtils";
 
 dotenv.config();
 
@@ -97,10 +105,15 @@ app.post("/api/generate-ai-photo", async (request, response) => {
       return;
     }
 
-    const originalBuffer = pngDataUrlToBuffer(imageDataUrl);
-    originalFilename = await savePngFile(uploadsDir, "original", originalBuffer);
+    const originalImage = dataUrlToImageFile(imageDataUrl);
+    originalFilename = await saveImageFile(uploadsDir, "original", originalImage);
     const imagePath = path.join(uploadsDir, originalFilename);
-    const aiImageBuffer = await generateStyledImageWithGemini({ imagePath, style, customPrompt });
+    const aiImageBuffer = await generateStyledImageWithGemini({
+      imagePath,
+      imageMimeType: originalImage.mimeType,
+      style,
+      customPrompt,
+    });
     const aiFilename = await savePngFile(uploadsDir, "ai-photo", aiImageBuffer);
 
     response.json({

@@ -1,6 +1,10 @@
 type GenerateAiPhotoResponse = {
   success?: boolean;
   imageUrl?: string;
+  imageDataUrl?: string;
+  url?: string;
+  base64?: string;
+  imageBase64?: string;
   aiGenerated?: boolean;
   warning?: string;
   errorKind?: string;
@@ -39,16 +43,30 @@ export async function generateAiPhoto(
   }
 
   const data = (await response.json().catch(() => ({}))) as GenerateAiPhotoResponse;
+  const imageSource = normalizeGeneratedImageSource(data);
 
-  if (!response.ok || !data.success || !data.imageUrl) {
+  if (!response.ok || !data.success || !imageSource) {
     throw new Error(formatBackendError(data));
   }
 
   return {
-    imageUrl: data.imageUrl,
+    imageUrl: imageSource,
     aiGenerated: data.aiGenerated !== false,
     warning: data.warning,
   };
+}
+
+function normalizeGeneratedImageSource(data: GenerateAiPhotoResponse): string | undefined {
+  const directSource = data.imageUrl ?? data.imageDataUrl ?? data.url;
+  if (directSource?.trim()) return directSource.trim();
+
+  const rawBase64 = data.imageBase64 ?? data.base64;
+  if (!rawBase64?.trim()) return undefined;
+
+  const trimmedBase64 = rawBase64.trim();
+  return trimmedBase64.startsWith("data:")
+    ? trimmedBase64
+    : `data:image/png;base64,${trimmedBase64}`;
 }
 
 function formatBackendError(data: GenerateAiPhotoResponse): string {

@@ -1,7 +1,7 @@
 import type { PhotoTemplate } from "../types";
 
 export const PRESERVE_ALL_PEOPLE_INSTRUCTION =
-  "Preserve todas as pessoas visiveis na imagem. Mantenha a quantidade de pessoas, rostos, corpos, poses, proporcoes, enquadramento e posicoes relativas. Nao remova, corte, substitua ou ignore nenhuma pessoa da foto.";
+  "Preserve todas as pessoas visiveis na imagem. Mantenha a quantidade de pessoas, rostos, corpos, poses, proporcoes, enquadramento e posicoes relativas. Nao remova, corte, substitua ou ignore nenhuma pessoa da foto. preserve all people in the image, transform every person, do not remove anyone, keep group composition.";
 
 function stylePrompt(instruction: string): string {
   return buildFinalPrompt(instruction);

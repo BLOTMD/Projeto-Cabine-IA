@@ -10,12 +10,14 @@ import { buildImagePrompt } from "./promptBuilder";
 
 type GenerateStyledImageParams = {
   imagePath: string;
+  imageMimeType?: "image/png" | "image/jpeg" | "image/webp";
   style: string;
   customPrompt?: string;
 };
 
 export async function generateStyledImageWithGemini({
   imagePath,
+  imageMimeType = "image/png",
   style,
   customPrompt,
 }: GenerateStyledImageParams): Promise<Buffer> {
@@ -42,7 +44,7 @@ export async function generateStyledImageWithGemini({
             parts: [
               {
                 inline_data: {
-                  mime_type: "image/png",
+                  mime_type: imageMimeType,
                   data: imageBase64,
                 },
               },

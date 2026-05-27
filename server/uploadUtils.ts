@@ -2,19 +2,39 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-export function pngDataUrlToBuffer(dataUrl: string): Buffer {
-  const match = dataUrl.match(/^data:image\/(?:png|jpeg|jpg|webp);base64,([a-zA-Z0-9+/=]+)$/);
-  if (!match) {
-    throw new Error("Envie uma imagem em data URL base64 valida.");
-  }
+export type ImageFileData = {
+  buffer: Buffer;
+  mimeType: "image/png" | "image/jpeg" | "image/webp";
+  extension: "png" | "jpg" | "webp";
+};
 
-  return Buffer.from(match[1], "base64");
+export function pngDataUrlToBuffer(dataUrl: string): Buffer {
+  return dataUrlToImageFile(dataUrl).buffer;
+}
+
+export function dataUrlToImageFile(dataUrl: string): ImageFileData {
+  const match = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,([a-zA-Z0-9+/=]+)$/);
+  if (!match) throw new Error("Envie uma imagem em data URL base64 valida.");
+
+  const format = match[1].toLowerCase();
+  const mimeType = format === "webp" ? "image/webp" : format === "png" ? "image/png" : "image/jpeg";
+  const extension = format === "webp" ? "webp" : format === "png" ? "png" : "jpg";
+
+  return {
+    buffer: Buffer.from(match[2], "base64"),
+    mimeType,
+    extension,
+  };
 }
 
 export async function savePngFile(directory: string, prefix: string, buffer: Buffer): Promise<string> {
+  return saveImageFile(directory, prefix, { buffer, mimeType: "image/png", extension: "png" });
+}
+
+export async function saveImageFile(directory: string, prefix: string, image: ImageFileData): Promise<string> {
   await fs.mkdir(directory, { recursive: true });
-  const filename = `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`;
-  await fs.writeFile(path.join(directory, filename), buffer);
+  const filename = `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${image.extension}`;
+  await fs.writeFile(path.join(directory, filename), image.buffer);
   return filename;
 }
 

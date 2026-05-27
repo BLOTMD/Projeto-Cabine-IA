@@ -1,6 +1,7 @@
 import { renderBrandHeader } from "./brandHeader";
 import { createQRCode, createQrWarning, isPublicImageUrl } from "./qr/qrCode";
 import { createStyleSelector } from "./styleSelector";
+import { downloadFinalImage } from "./downloadFinalImage";
 import { uploadFinalPhoto } from "./storage/uploadPhoto";
 import type { CapturedPhoto, PhotoTemplate, ProcessedPhotoResult } from "./types";
 
@@ -34,6 +35,7 @@ type ResultOptions = {
   result: ProcessedPhotoResult;
   onNewPhoto: () => void;
   onChooseAnotherStyle: () => void;
+  onRegenerate: () => void;
   onPrint: () => void;
 };
 
@@ -106,9 +108,15 @@ export function showStyleSelectionState({
 
   const actions = document.createElement("div");
   actions.className = "action-row";
+  const generateButton = createButton("Gerar com IA", () => {
+    generateButton.disabled = true;
+    generateButton.textContent = "Gerando...";
+    onGenerate();
+  }, "button button--primary");
+
   actions.append(
     createButton("Tirar nova foto", onRetake, "button button--ghost"),
-    createButton("Gerar com IA", onGenerate, "button button--primary"),
+    generateButton,
   );
 
   controls.append(actions);
@@ -156,7 +164,13 @@ export function showProcessingState(selectedStyle: PhotoTemplate): { element: HT
   };
 }
 
-export function showResultState({ result, onNewPhoto, onChooseAnotherStyle, onPrint }: ResultOptions): HTMLElement {
+export function showResultState({
+  result,
+  onNewPhoto,
+  onChooseAnotherStyle,
+  onRegenerate,
+  onPrint,
+}: ResultOptions): HTMLElement {
   const content = document.createElement("section");
   content.className = "result-layout";
   content.innerHTML = `
@@ -190,9 +204,24 @@ export function showResultState({ result, onNewPhoto, onChooseAnotherStyle, onPr
   qrContainer.className = "qr-slot";
   qrContainer.append(createQrWarning("Preparando QR Code..."));
 
+  const downloadStatus = document.createElement("p");
+  downloadStatus.className = "download-status";
+  downloadStatus.hidden = true;
+
   downloadPanel.append(
     qrContainer,
+    createButton("Baixar", () => {
+      downloadStatus.hidden = true;
+      void downloadFinalImage(result.downloadUrl || result.processedImageUrl).catch((error) => {
+        downloadStatus.textContent = error instanceof Error
+          ? error.message
+          : "Nao foi possivel baixar a imagem.";
+        downloadStatus.hidden = false;
+      });
+    }, "button button--primary"),
+    downloadStatus,
     createButton("Imprimir", onPrint, "button button--ghost"),
+    createButton("Gerar novamente", onRegenerate, "button button--ghost"),
     createButton("Outro estilo", onChooseAnotherStyle, "button button--ghost"),
     createButton("Nova foto", onNewPhoto, "button button--ghost"),
   );

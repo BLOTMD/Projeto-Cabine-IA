@@ -19,7 +19,11 @@ import {
   saveGeneratedResult,
 } from "./storage";
 import { blobToDataUrl, imageSourceToBlob } from "./storage/imageStore";
+import { prepareImageForApi } from "./storage/prepareImageForApi";
 import type { AppScreen, CapturedPhoto, PhotoTemplate, ProcessedPhotoResult } from "./types";
+
+const GENERATION_COOLDOWN_MS = 30_000;
+const LAST_GENERATION_AT_KEY = "fotos-de-ia:last-generation-at";
 
 type AppModel = {
   screen: AppScreen;
@@ -29,6 +33,7 @@ type AppModel = {
   result?: ProcessedPhotoResult;
   errorMessage?: string;
   isProcessing: boolean;
+  isGenerating: boolean;
 };
 
 const app = document.querySelector<HTMLElement>("#app");
@@ -44,6 +49,7 @@ const model: AppModel = {
   selectedStyle: AI_STYLES[0],
   customPrompt: "",
   isProcessing: false,
+  isGenerating: false,
 };
 
 let cameraController: CameraScreenController | undefined;
@@ -107,6 +113,7 @@ function showStyleSelection(): void {
   model.screen = "style-selection";
   model.errorMessage = undefined;
   model.isProcessing = false;
+  model.isGenerating = false;
   processingController?.stop();
   processingController = undefined;
   cameraController?.stop();
@@ -135,15 +142,23 @@ function showStyleSelection(): void {
 }
 
 async function generateCurrentPhoto(): Promise<void> {
-  if (!model.capturedPhoto || model.isProcessing) return;
+  if (!model.capturedPhoto || model.isProcessing || model.isGenerating) return;
 
   if (model.selectedStyle.id === "prompt-personalizado" && !model.customPrompt.trim()) {
     window.alert("Digite um prompt personalizado antes de gerar.");
     return;
   }
 
+  const cooldownRemaining = getGenerationCooldownRemainingMs();
+  if (cooldownRemaining > 0) {
+    window.alert(`Aguarde mais ${Math.ceil(cooldownRemaining / 1000)} segundos antes de gerar outra imagem.`);
+    return;
+  }
+
   model.screen = "processing";
   model.isProcessing = true;
+  model.isGenerating = true;
+  saveLastGenerationAt();
   const processing = showProcessingState(model.selectedStyle);
   processingController = processing;
   render(processing.element);
@@ -179,6 +194,7 @@ async function generateCurrentPhoto(): Promise<void> {
     showError(message);
   } finally {
     model.isProcessing = false;
+    model.isGenerating = false;
     processingController?.stop();
     processingController = undefined;
   }
@@ -190,10 +206,11 @@ async function generatePhotoWithAiOrFallback(
   customPrompt: string,
 ): Promise<ProcessedPhotoResult> {
   const photoForApi = await ensureDataUrlPhoto(photo);
+  const optimizedPhotoDataUrl = await prepareImageForApi(photoForApi.dataUrl);
 
   try {
     const aiResult = await generateAiPhoto(
-      photoForApi.dataUrl,
+      optimizedPhotoDataUrl,
       style.id,
       style.id === "prompt-personalizado" ? customPrompt : undefined,
     );
@@ -243,6 +260,7 @@ function showResult(result = model.result): void {
       result,
       onNewPhoto: startNewPhoto,
       onChooseAnotherStyle: chooseAnotherStyle,
+      onRegenerate: () => void generateCurrentPhoto(),
       onPrint: () => window.print(),
     }),
   );
@@ -276,6 +294,27 @@ function chooseAnotherStyle(): void {
   revokeResultUrls(model.result);
   model.result = undefined;
   showStyleSelection();
+}
+
+function getGenerationCooldownRemainingMs(): number {
+  let lastGenerationAt = 0;
+  try {
+    lastGenerationAt = Number(localStorage.getItem(LAST_GENERATION_AT_KEY) ?? 0);
+  } catch {
+    return 0;
+  }
+
+  if (!Number.isFinite(lastGenerationAt) || lastGenerationAt <= 0) return 0;
+
+  return Math.max(0, GENERATION_COOLDOWN_MS - (Date.now() - lastGenerationAt));
+}
+
+function saveLastGenerationAt(): void {
+  try {
+    localStorage.setItem(LAST_GENERATION_AT_KEY, String(Date.now()));
+  } catch {
+    // localStorage can be unavailable in restricted browser contexts.
+  }
 }
 
 async function ensureDataUrlPhoto(photo: CapturedPhoto): Promise<CapturedPhoto> {
