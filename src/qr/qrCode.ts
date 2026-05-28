@@ -1,4 +1,5 @@
 import QRCode from "qrcode";
+import { isLoopbackHost, isPrivateNetworkHost } from "../config/api";
 
 export function createQRCode(targetUrl: string): HTMLElement {
   if (!isPublicImageUrl(targetUrl)) {
@@ -38,9 +39,17 @@ export function createQrWarning(message: string): HTMLElement {
 export function isPublicImageUrl(value: string): boolean {
   try {
     const url = new URL(value);
+    const frontendUrl = new URL(window.location.href);
+    const frontendIsPublicHttps =
+      frontendUrl.protocol === "https:" && !isLoopbackHost(frontendUrl.hostname);
+
+    if (isLoopbackHost(url.hostname)) return false;
+    if (frontendIsPublicHttps && (url.protocol !== "https:" || isPrivateNetworkHost(url.hostname))) {
+      return false;
+    }
+
     return (
       (url.protocol === "http:" || url.protocol === "https:") &&
-      !["localhost", "127.0.0.1", "::1"].includes(url.hostname) &&
       (url.pathname.toLowerCase().endsWith(".png") || url.pathname.toLowerCase().startsWith("/download/"))
     );
   } catch {

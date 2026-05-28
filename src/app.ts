@@ -1,7 +1,10 @@
 import "../styles.css";
 import { clearElement } from "./cleanup";
 import { createCameraScreen, type CameraScreenController } from "./cameraScreen";
+import { getTechnicalErrorMessage, getUserFacingErrorMessage, logApiConfiguration } from "./config/api";
 import { createHomeScreen } from "./homeScreen";
+import { incrementDevUsageCounter, mountDevUsageCounterPanel } from "./devUsageCounter";
+import { getPhotoTemplate } from "./editor/templates";
 import { processPhotoLocally } from "./processing/localPhotoProcessor";
 import {
   showErrorState,
@@ -22,7 +25,7 @@ import { blobToDataUrl, imageSourceToBlob } from "./storage/imageStore";
 import { prepareImageForApi } from "./storage/prepareImageForApi";
 import type { AppScreen, CapturedPhoto, PhotoTemplate, ProcessedPhotoResult } from "./types";
 
-const GENERATION_COOLDOWN_MS = 30_000;
+const GENERATION_COOLDOWN_MS = 5_000;
 const LAST_GENERATION_AT_KEY = "fotos-de-ia:last-generation-at";
 
 type AppModel = {
@@ -55,6 +58,8 @@ const model: AppModel = {
 let cameraController: CameraScreenController | undefined;
 let processingController: { stop: () => void } | undefined;
 
+mountDevUsageCounterPanel();
+logApiConfiguration();
 void initializeApp();
 
 async function initializeApp(): Promise<void> {
@@ -92,6 +97,7 @@ function showCamera(): void {
   cameraController = createCameraScreen({
     onBack: showHome,
     onCapture: (photo) => {
+      incrementDevUsageCounter("fotosTiradas");
       model.capturedPhoto = photo;
       model.result = undefined;
       void saveCapturedPhoto(photo).catch((error) => {
@@ -131,10 +137,6 @@ function showStyleSelection(): void {
       onCustomPromptChange: (prompt) => {
         model.customPrompt = prompt;
       },
-      onUseCustomPrompt: () => {
-        model.selectedStyle = AI_STYLES.find((style) => style.id === "prompt-personalizado") ?? model.selectedStyle;
-        showStyleSelection();
-      },
       onGenerate: () => void generateCurrentPhoto(),
       onRetake: startNewPhoto,
     }),
@@ -144,29 +146,25 @@ function showStyleSelection(): void {
 async function generateCurrentPhoto(): Promise<void> {
   if (!model.capturedPhoto || model.isProcessing || model.isGenerating) return;
 
-  if (model.selectedStyle.id === "prompt-personalizado" && !model.customPrompt.trim()) {
-    window.alert("Digite um prompt personalizado antes de gerar.");
-    return;
-  }
-
   const cooldownRemaining = getGenerationCooldownRemainingMs();
   if (cooldownRemaining > 0) {
     window.alert(`Aguarde mais ${Math.ceil(cooldownRemaining / 1000)} segundos antes de gerar outra imagem.`);
     return;
   }
 
+  const styleForGeneration = getStyleForGeneration();
   model.screen = "processing";
   model.isProcessing = true;
   model.isGenerating = true;
   saveLastGenerationAt();
-  const processing = showProcessingState(model.selectedStyle);
+  const processing = showProcessingState(styleForGeneration);
   processingController = processing;
   render(processing.element);
 
   try {
     const result = await generatePhotoWithAiOrFallback(
       model.capturedPhoto,
-      model.selectedStyle,
+      styleForGeneration,
       model.customPrompt,
     );
     try {
@@ -230,19 +228,26 @@ async function generatePhotoWithAiOrFallback(
       ...framedResult,
       originalImageUrl: photoForApi.dataUrl,
       aiGenerated: aiResult.aiGenerated,
-      warning: aiResult.warning ?? framedResult.warning,
+      warning: aiResult.aiGenerated
+        ? aiResult.warning ?? framedResult.warning
+        : "A versao da IA nao foi gerada; exibimos uma alternativa local.",
     };
   } catch (error) {
+    console.warn("Geracao com IA falhou; usando fallback local.", getTechnicalErrorMessage(error));
+
     const fallback = await processPhotoLocally(photoForApi, style, {
       includeDateTime: true,
       outputSize: "source",
     });
-    const reason = error instanceof Error ? error.message : "Erro desconhecido.";
+    const reason = getUserFacingErrorMessage(
+      error,
+      "A IA nao conseguiu gerar a imagem agora.",
+    );
 
     return {
       ...fallback,
       aiGenerated: false,
-      warning: `A IA nao respondeu: ${reason} Geramos uma versao local como alternativa.`,
+      warning: `${reason} A versao da IA nao foi gerada; exibimos uma alternativa local.`,
     };
   }
 }
@@ -261,7 +266,6 @@ function showResult(result = model.result): void {
       onNewPhoto: startNewPhoto,
       onChooseAnotherStyle: chooseAnotherStyle,
       onRegenerate: () => void generateCurrentPhoto(),
-      onPrint: () => window.print(),
     }),
   );
 }
@@ -294,6 +298,12 @@ function chooseAnotherStyle(): void {
   revokeResultUrls(model.result);
   model.result = undefined;
   showStyleSelection();
+}
+
+function getStyleForGeneration(): PhotoTemplate {
+  return model.customPrompt.trim()
+    ? getPhotoTemplate("prompt-personalizado")
+    : model.selectedStyle;
 }
 
 function getGenerationCooldownRemainingMs(): number {

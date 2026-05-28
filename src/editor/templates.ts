@@ -118,15 +118,6 @@ export const PHOTO_TEMPLATES: PhotoTemplate[] = [
     "rgba(203, 213, 225, 0.86)",
   ),
   makeTemplate(
-    "teste-api",
-    "Teste da API",
-    "Prompt minimo para validar se a API esta respondendo.",
-    "ok",
-    "TESTE",
-    ["#111827", "#1f2937", "#38e8ff"],
-    "rgba(56, 232, 255, 0.86)",
-  ),
-  makeTemplate(
     "prompt-personalizado",
     "Prompt personalizado",
     "Use uma instrucao escrita na hora.",
@@ -260,15 +251,6 @@ export const PHOTO_TEMPLATES: PhotoTemplate[] = [
     "SENHOR",
     ["#1f2937", "#64748b", "#e5e7eb"],
     "rgba(203, 213, 225, 0.86)",
-  ),
-  makeTemplate(
-    "musculoso",
-    "Musculoso",
-    "Poster fitness divertido e exagerado.",
-    "Create a humorous exaggerated muscular fitness poster version of the person, with heroic lighting and playful gym atmosphere, preserving face identity.",
-    "FORCA MAX",
-    ["#0f172a", "#1d4ed8", "#f97316"],
-    "rgba(251, 146, 60, 0.9)",
   ),
   makeTemplate(
     "futurista",

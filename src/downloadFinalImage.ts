@@ -2,7 +2,7 @@ export async function downloadFinalImage(imageUrlOrData: string): Promise<void> 
   const imageSource = imageUrlOrData.trim();
 
   if (!imageSource) {
-    throw new Error("Nenhuma imagem final disponível para download.");
+    throw new Error("Nenhuma imagem final disponivel para download.");
   }
 
   let objectUrl: string | undefined;
@@ -10,13 +10,14 @@ export async function downloadFinalImage(imageUrlOrData: string): Promise<void> 
   try {
     const blob = await imageSourceToBlob(imageSource);
     objectUrl = URL.createObjectURL(blob);
-    triggerAnchorDownload(objectUrl, createFinalImageFilename());
+    triggerAnchorDownload(objectUrl, "foto-cabine-ia.png");
   } catch (error) {
-    if (error instanceof Error && error.message === "Nenhuma imagem final disponível para download.") {
+    if (error instanceof Error && error.message === "Nenhuma imagem final disponivel para download.") {
       throw error;
     }
 
-    throw new Error("Não foi possível baixar a imagem.");
+    console.warn("Falha ao baixar imagem final.", error);
+    throw new Error("Nao foi possivel baixar a imagem.");
   } finally {
     const urlToRevoke = objectUrl;
     if (urlToRevoke) {
@@ -29,7 +30,7 @@ async function imageSourceToBlob(source: string): Promise<Blob> {
   if (source.startsWith("data:")) return dataUrlToBlob(source);
 
   const response = await fetch(resolveImageFetchUrl(source));
-  if (!response.ok) throw new Error("Não foi possível carregar a imagem final.");
+  if (!response.ok) throw new Error("Nao foi possivel carregar a imagem final.");
 
   return response.blob();
 }
@@ -60,10 +61,6 @@ function dataUrlToBlob(dataUrl: string): Blob {
   }
 
   return new Blob([bytes], { type: mime });
-}
-
-function createFinalImageFilename(): string {
-  return "foto-ska-ia.png";
 }
 
 function triggerAnchorDownload(href: string, filename: string): void {

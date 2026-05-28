@@ -33,10 +33,16 @@ VITE_BASE_PATH=/
 GEMINI_API_KEY=sua_chave_real_do_google_ai_studio
 GEMINI_MODEL=gemini-2.5-flash
 GEMINI_IMAGE_MODEL=gemini-2.5-flash-image
-PUBLIC_HOST=127.0.0.1
+PUBLIC_BASE_URL=
 PORT=3000
 AI_PROVIDER=gemini
 AI_MOCK_MODE=false
+```
+
+Com `PUBLIC_BASE_URL` vazio, o backend tenta detectar o IP da rede para o QR Code. Para celular na mesma rede, voce tambem pode preencher manualmente:
+
+```env
+PUBLIC_BASE_URL=http://SEU-IP-NA-REDE:3000
 ```
 
 Depois de mudar o `.env`, reinicie o servidor:
@@ -66,10 +72,15 @@ Rotas principais:
 GET  /api/health
 POST /api/generate-ai-photo
 POST /api/photos
+GET  /api/photos/history
 GET  /download/:filename
 ```
 
 `/api/health` inclui diagnostico seguro da chave Gemini, sem imprimir a chave completa.
+
+`POST /api/photos` salva a imagem final em `server/uploads/generated` e retorna a URL publica para QR Code, download e historico. A pasta e criada automaticamente e o backend mantem apenas as imagens mais recentes para evitar crescimento indefinido.
+
+`GET /api/photos/history?limit=20` retorna as fotos mais recentes primeiro para a barra de historico da tela inicial.
 
 ## Gemini
 
@@ -108,5 +119,7 @@ No servidor do backend, configure:
 GEMINI_API_KEY=sua_chave_real
 PUBLIC_BASE_URL=https://url-publica-do-backend
 ```
+
+Se o frontend estiver em HTTPS, use tambem backend HTTPS. Nao use `http://10.x.x.x:3000` como `VITE_API_URL` quando o site estiver aberto por Cloudflare Tunnel.
 
 Mantenha `.env` fora do Git. Ele ja esta no `.gitignore`.

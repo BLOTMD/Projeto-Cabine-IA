@@ -21,7 +21,6 @@ export type PhotoStyleId =
   | "anime-tech"
   | "ska-tech-hub-inovacao"
   | "retrato-cinematografico"
-  | "teste-api"
   | "prompt-personalizado"
   | "careca"
   | "barba"
@@ -38,7 +37,6 @@ export type PhotoStyleId =
   | "cientista-doido"
   | "lenhador"
   | "senhor"
-  | "musculoso"
   | "robo"
   | "rei"
   | "fazendeiro";
@@ -108,4 +106,11 @@ export type GeneratedImageResult = ProcessedPhotoResult & {
   generatedImageUrl: string;
   fallbackImageUrl: string;
   prompt: string;
+};
+
+export type PhotoHistoryItem = {
+  id: string;
+  url: string;
+  createdAt: string;
+  filename?: string;
 };

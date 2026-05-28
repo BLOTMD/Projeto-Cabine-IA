@@ -1,8 +1,13 @@
 node_modules/
 dist/
 .env
+.env.local
+.env.*.local
 server/storage/generated/*
 !server/storage/generated/.gitkeep
 server/uploads/*
 !server/uploads/.gitkeep
-uploads/
+!server/uploads/generated/
+server/uploads/generated/*
+!server/uploads/generated/.gitkeep
+/uploads/

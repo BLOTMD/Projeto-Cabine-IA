@@ -1,13 +1,16 @@
 import { blobToDataUrl, imageSourceToBlob } from "./imageStore";
+import { ApiClientError, buildApiUrl, createApiConnectionError } from "../config/api";
+import type { PhotoHistoryItem } from "../types";
 
-type UploadPhotoResponse = {
+type UploadPhotoResponse = Partial<PhotoHistoryItem> & {
   url?: string;
+  imageUrl?: string;
   error?: string;
 };
 
 export async function uploadFinalPhoto(imageSource: string): Promise<string> {
   const imageDataUrl = await imageSourceToDataUrl(imageSource);
-  const uploadEndpoint = getUploadEndpoint();
+  const uploadEndpoint = buildApiUrl("/api/photos");
   let response: Response;
 
   try {
@@ -17,18 +20,23 @@ export async function uploadFinalPhoto(imageSource: string): Promise<string> {
       body: JSON.stringify({ imageDataUrl }),
     });
   } catch (error) {
-    console.warn("Falha ao enviar imagem final para o backend.", error);
-    throw new Error(
-      `Backend inacessivel para salvar o QR Code em ${uploadEndpoint}. Verifique VITE_API_URL e o Cloudflare Tunnel do backend.`,
-    );
+    const apiError = createApiConnectionError("salvar imagem para QR Code", uploadEndpoint, error);
+    console.warn("Falha ao enviar imagem final para o backend.", apiError.technicalMessage);
+    throw apiError;
   }
 
   const data = (await response.json().catch(() => ({}))) as UploadPhotoResponse;
 
   if (!response.ok || !data.url) {
-    throw new Error(data.error ? `Erro ao salvar imagem para QR Code: ${data.error}` : "Erro ao salvar imagem para QR Code.");
+    const technicalMessage = `POST ${uploadEndpoint} respondeu HTTP ${response.status}. error=${data.error ?? "Resposta sem URL publica."}`;
+    throw new ApiClientError(
+      "qr_error",
+      "Nao foi possivel preparar o QR Code. Verifique se o backend esta aberto.",
+      technicalMessage,
+    );
   }
 
+  window.dispatchEvent(new CustomEvent<UploadPhotoResponse>("fotos-de-ia:history-updated", { detail: data }));
   return data.url;
 }
 
@@ -37,11 +45,4 @@ async function imageSourceToDataUrl(source: string): Promise<string> {
 
   const blob = await imageSourceToBlob(source);
   return blobToDataUrl(blob);
-}
-
-function getUploadEndpoint(): string {
-  const configuredUrl = import.meta.env.VITE_API_URL?.trim();
-  if (configuredUrl) return `${configuredUrl.replace(/\/$/, "")}/api/photos`;
-
-  return `${window.location.origin}/api/photos`;
 }

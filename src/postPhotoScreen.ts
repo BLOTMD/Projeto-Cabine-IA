@@ -1,6 +1,7 @@
 import { renderBrandHeader } from "./brandHeader";
 import { createQRCode, createQrWarning, isPublicImageUrl } from "./qr/qrCode";
 import { createStyleSelector } from "./styleSelector";
+import { getTechnicalErrorMessage, getUserFacingErrorMessage } from "./config/api";
 import { downloadFinalImage } from "./downloadFinalImage";
 import { uploadFinalPhoto } from "./storage/uploadPhoto";
 import type { CapturedPhoto, PhotoTemplate, ProcessedPhotoResult } from "./types";
@@ -26,7 +27,6 @@ type StyleSelectionOptions = {
   customPrompt: string;
   onSelectStyle: (style: PhotoTemplate) => void;
   onCustomPromptChange: (prompt: string) => void;
-  onUseCustomPrompt: () => void;
   onGenerate: () => void;
   onRetake: () => void;
 };
@@ -36,7 +36,6 @@ type ResultOptions = {
   onNewPhoto: () => void;
   onChooseAnotherStyle: () => void;
   onRegenerate: () => void;
-  onPrint: () => void;
 };
 
 type ErrorOptions = {
@@ -55,7 +54,6 @@ export function showStyleSelectionState({
   customPrompt,
   onSelectStyle,
   onCustomPromptChange,
-  onUseCustomPrompt,
   onGenerate,
   onRetake,
 }: StyleSelectionOptions): HTMLElement {
@@ -90,25 +88,19 @@ export function showStyleSelectionState({
 
   const customPromptInput = document.createElement("textarea");
   customPromptInput.className = "custom-prompt-input";
-  customPromptInput.placeholder = "Digite seu proprio prompt...";
+  customPromptInput.placeholder = "Digite um prompt personalizado ou escolha um estilo acima";
   customPromptInput.value = customPrompt;
   customPromptInput.rows = 4;
   customPromptInput.addEventListener("input", () => {
     onCustomPromptChange(customPromptInput.value);
   });
 
-  const useCustomPromptButton = createButton(
-    "Usar prompt personalizado",
-    onUseCustomPrompt,
-    `button ${selectedStyle.id === "prompt-personalizado" ? "button--primary" : "button--ghost"}`,
-  );
-
-  customPromptPanel.append(customPromptInput, useCustomPromptButton);
+  customPromptPanel.append(customPromptInput);
   controls.append(customPromptPanel);
 
   const actions = document.createElement("div");
   actions.className = "action-row";
-  const generateButton = createButton("Gerar com IA", () => {
+  const generateButton = createButton("Gerar", () => {
     generateButton.disabled = true;
     generateButton.textContent = "Gerando...";
     onGenerate();
@@ -169,7 +161,6 @@ export function showResultState({
   onNewPhoto,
   onChooseAnotherStyle,
   onRegenerate,
-  onPrint,
 }: ResultOptions): HTMLElement {
   const content = document.createElement("section");
   content.className = "result-layout";
@@ -220,7 +211,6 @@ export function showResultState({
       });
     }, "button button--primary"),
     downloadStatus,
-    createButton("Imprimir", onPrint, "button button--ghost"),
     createButton("Gerar novamente", onRegenerate, "button button--ghost"),
     createButton("Outro estilo", onChooseAnotherStyle, "button button--ghost"),
     createButton("Nova foto", onNewPhoto, "button button--ghost"),
@@ -241,18 +231,22 @@ export function showResultState({
 }
 
 async function renderQrCode(result: ProcessedPhotoResult, container: HTMLElement): Promise<void> {
-  if (isPublicImageUrl(result.processedImageUrl)) {
-    container.replaceChildren(createQRCode(result.processedImageUrl));
-    return;
-  }
-
   try {
+    if (isPublicImageUrl(result.processedImageUrl)) {
+      container.replaceChildren(createQRCode(result.processedImageUrl));
+      return;
+    }
+
     const publicUrl = await uploadFinalPhoto(result.processedImageUrl);
     container.replaceChildren(createQRCode(publicUrl));
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Imagem nao foi enviada para o backend.";
+    console.warn("Falha ao preparar QR Code.", getTechnicalErrorMessage(error));
+    const message = getUserFacingErrorMessage(
+      error,
+      "Nao foi possivel preparar o QR Code. Verifique se o backend esta aberto.",
+    );
     container.replaceChildren(
-      createQrWarning(`QR Code indisponivel: ${message}`),
+      createQrWarning(message),
     );
   }
 }

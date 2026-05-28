@@ -1,3 +1,10 @@
+import { incrementDevUsageCounter } from "../devUsageCounter";
+import {
+  ApiClientError,
+  buildApiUrl,
+  createApiConnectionError,
+} from "../config/api";
+
 type GenerateAiPhotoResponse = {
   success?: boolean;
   imageUrl?: string;
@@ -22,11 +29,13 @@ export async function generateAiPhoto(
   style: string,
   customPrompt?: string,
 ): Promise<GenerateAiPhotoResult> {
-  const apiBaseUrl = getApiBaseUrl();
+  const endpoint = buildApiUrl("/api/generate-ai-photo");
   let response: Response;
 
+  incrementDevUsageCounter("chamadasApi");
+
   try {
-    response = await fetch(`${apiBaseUrl}/api/generate-ai-photo`, {
+    response = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -36,17 +45,24 @@ export async function generateAiPhoto(
       }),
     });
   } catch (error) {
-    console.warn("Falha ao conectar ao backend de IA.", error);
-    throw new Error(
-      `Erro de rede: backend inacessivel em ${apiBaseUrl}. Verifique se o servidor esta rodando e se VITE_API_URL aponta para o backend correto.`,
-    );
+    incrementDevUsageCounter("errosApi");
+    const apiError = createApiConnectionError("gerar imagem com IA", endpoint, error);
+    console.warn("Falha ao conectar ao backend de IA.", apiError.technicalMessage);
+    throw apiError;
   }
 
   const data = (await response.json().catch(() => ({}))) as GenerateAiPhotoResponse;
   const imageSource = normalizeGeneratedImageSource(data);
 
   if (!response.ok || !data.success || !imageSource) {
-    throw new Error(formatBackendError(data));
+    incrementDevUsageCounter("errosApi");
+    const apiError = formatBackendError(data, response.status, endpoint);
+    console.warn("Backend de IA retornou erro.", apiError.technicalMessage);
+    throw apiError;
+  }
+
+  if (data.aiGenerated !== false) {
+    incrementDevUsageCounter("imagensGeradasComSucesso");
   }
 
   return {
@@ -69,28 +85,37 @@ function normalizeGeneratedImageSource(data: GenerateAiPhotoResponse): string | 
     : `data:image/png;base64,${trimmedBase64}`;
 }
 
-function formatBackendError(data: GenerateAiPhotoResponse): string {
+function formatBackendError(data: GenerateAiPhotoResponse, status: number, endpoint: string): ApiClientError {
+  const backendMessage = data.error?.trim() || "Resposta invalida do backend.";
+  const technicalMessage = `POST ${endpoint} respondeu HTTP ${status}. errorKind=${data.errorKind ?? "none"}. error=${backendMessage}`;
+
   switch (data.errorKind) {
     case "missing_api_key":
-      return data.error ?? "Chave Gemini ausente. Verifique GEMINI_API_KEY no .env do backend e reinicie o servidor.";
     case "invalid_api_key":
-      return data.error ?? "Chave Gemini invalida. Gere uma nova chave no Google AI Studio.";
+      return new ApiClientError(
+        "ai_error",
+        "A IA nao esta configurada corretamente no servidor.",
+        technicalMessage,
+      );
     case "model_error":
-      return data.error ?? "Modelo Gemini indisponivel ou incompativel com geracao de imagem.";
     case "quota_error":
-      return data.error ?? "Limite ou quota do Gemini excedido.";
-    case "network_error":
-      return data.error ?? "Erro de rede ao chamar o Gemini.";
     case "empty_image_response":
-      return data.error ?? "O Gemini respondeu, mas nao retornou uma imagem.";
+      return new ApiClientError(
+        "ai_error",
+        "A IA nao conseguiu gerar a imagem agora.",
+        technicalMessage,
+      );
+    case "network_error":
+      return new ApiClientError(
+        "ai_error",
+        "O servidor nao conseguiu se comunicar com a IA agora.",
+        technicalMessage,
+      );
     default:
-      return data.error ? `Erro da IA/backend: ${data.error}` : "Erro da IA/backend: resposta invalida.";
+      return new ApiClientError(
+        "backend_error",
+        "O servidor nao conseguiu gerar a imagem agora.",
+        technicalMessage,
+      );
   }
-}
-
-function getApiBaseUrl(): string {
-  const configuredUrl = import.meta.env.VITE_API_URL?.trim();
-  if (configuredUrl) return configuredUrl.replace(/\/$/, "");
-
-  return window.location.origin;
 }

@@ -1,4 +1,7 @@
 import { renderBrandHeader } from "./brandHeader";
+import { getTechnicalErrorMessage } from "./config/api";
+import { loadPhotoHistory } from "./storage/photoHistory";
+import type { PhotoHistoryItem } from "./types";
 
 type HomeScreenCallbacks = {
   onStart: () => void;
@@ -67,6 +70,145 @@ export function createHomeScreen({ onStart }: HomeScreenCallbacks): HTMLElement 
 
   actions.append(startButton);
   content?.append(actions);
-  screen.append(hero);
+  screen.append(hero, createPhotoHistoryBar(screen));
   return screen;
+}
+
+function createPhotoHistoryBar(screen: HTMLElement): HTMLElement {
+  const historyBar = document.createElement("section");
+  historyBar.className = "home-history";
+  historyBar.setAttribute("aria-label", "Historico de fotos geradas");
+
+  const header = document.createElement("div");
+  header.className = "home-history__header";
+
+  const title = document.createElement("strong");
+  title.textContent = "Ultimas fotos";
+
+  const status = document.createElement("p");
+  status.className = "home-history__status";
+  status.textContent = "Carregando historico...";
+
+  header.append(title, status);
+
+  const track = document.createElement("div");
+  track.className = "home-history__track";
+
+  historyBar.append(header, track);
+
+  const refreshHistory = () => {
+    void renderPhotoHistory(track, status);
+  };
+
+  refreshHistory();
+  attachHistoryRefreshListener(screen, refreshHistory);
+
+  return historyBar;
+}
+
+async function renderPhotoHistory(track: HTMLElement, status: HTMLElement): Promise<void> {
+  try {
+    const history = await loadPhotoHistory();
+    track.replaceChildren();
+
+    if (!history.length) {
+      status.textContent = "Nenhuma foto gerada ainda.";
+      return;
+    }
+
+    status.textContent = "";
+    track.append(...history.map(createHistoryThumbnail));
+  } catch (error) {
+    console.warn("Nao foi possivel carregar historico de fotos.", getTechnicalErrorMessage(error));
+    track.replaceChildren();
+    status.textContent = "Nenhuma foto gerada ainda.";
+  }
+}
+
+function createHistoryThumbnail(item: PhotoHistoryItem): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "home-history__thumb";
+  button.setAttribute("aria-label", `Abrir foto gerada em ${formatHistoryDate(item.createdAt)}`);
+
+  const image = document.createElement("img");
+  image.src = item.url;
+  image.alt = "Foto gerada";
+  image.loading = "lazy";
+
+  button.append(image);
+  button.addEventListener("click", () => openHistoryImageModal(item));
+
+  return button;
+}
+
+function openHistoryImageModal(item: PhotoHistoryItem): void {
+  const overlay = document.createElement("div");
+  overlay.className = "photo-history-modal";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-modal", "true");
+  overlay.setAttribute("aria-label", "Foto gerada ampliada");
+
+  const closeButton = document.createElement("button");
+  closeButton.type = "button";
+  closeButton.className = "photo-history-modal__close";
+  closeButton.textContent = "X";
+  closeButton.setAttribute("aria-label", "Fechar foto ampliada");
+
+  const image = document.createElement("img");
+  image.className = "photo-history-modal__image";
+  image.src = item.url;
+  image.alt = `Foto gerada em ${formatHistoryDate(item.createdAt)}`;
+
+  const closeModal = () => {
+    window.removeEventListener("keydown", handleKeyDown);
+    overlay.remove();
+  };
+
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape") closeModal();
+  };
+
+  overlay.addEventListener("click", (event) => {
+    if (event.target === overlay) closeModal();
+  });
+  closeButton.addEventListener("click", closeModal);
+  window.addEventListener("keydown", handleKeyDown);
+
+  overlay.append(closeButton, image);
+  document.body.append(overlay);
+  closeButton.focus();
+}
+
+function attachHistoryRefreshListener(screen: HTMLElement, refreshHistory: () => void): void {
+  const abortController = new AbortController();
+
+  window.addEventListener("fotos-de-ia:history-updated", refreshHistory, {
+    signal: abortController.signal,
+  });
+
+  window.setTimeout(() => {
+    const parent = screen.parentElement;
+    if (!parent) return;
+
+    const observer = new MutationObserver(() => {
+      if (screen.isConnected) return;
+      abortController.abort();
+      observer.disconnect();
+    });
+
+    observer.observe(parent, { childList: true });
+  }, 0);
+}
+
+function formatHistoryDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "data desconhecida";
+
+  return date.toLocaleString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }

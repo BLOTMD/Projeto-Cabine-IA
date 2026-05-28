@@ -6,26 +6,38 @@ import { fileURLToPath } from "node:url";
 import { GeminiServiceError, formatGeminiDiagnosticsForLog, getGeminiApiKeyDiagnostics } from "./geminiConfig";
 import { generateStyledImageWithGemini } from "./geminiImageService";
 import {
+  cleanupGeneratedImages,
   dataUrlToImageFile,
+  getPublicBaseUrl,
   getPublicDownloadPageUrl,
   getPublicFileUrl,
   getPublicHost,
+  getPublicUploadUrl,
+  listGeneratedImages,
   pngDataUrlToBuffer,
+  saveGeneratedPngFile,
   saveImageFile,
   savePngFile,
 } from "./uploadUtils";
 
 dotenv.config();
+dotenv.config({ path: ".env.local", override: true });
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const projectRoot = path.resolve(__dirname, "..");
 const uploadsDir = path.join(__dirname, "uploads");
 const port = Number(process.env.PORT ?? process.env.PHOTO_SERVER_PORT ?? 3000);
+const historyListLimit = 20;
+const historyKeepLimit = 100;
 
 const app = express();
 
-app.use(cors());
+app.use(cors({
+  origin: resolveCorsOrigin,
+  methods: ["GET", "POST", "OPTIONS"],
+  allowedHeaders: ["Content-Type"],
+}));
 app.use(express.json({ limit: "20mb" }));
 app.use("/uploads", express.static(uploadsDir));
 app.use(express.static(path.join(projectRoot, "dist")));
@@ -43,6 +55,9 @@ type GenerateAiPhotoBody = {
 app.get("/api/health", (_request, response) => {
   response.json({
     ok: true,
+    port,
+    publicBaseUrl: getPublicBaseUrl(),
+    publicHost: getPublicHost(),
     gemini: getGeminiApiKeyDiagnostics(),
   });
 });
@@ -56,11 +71,18 @@ app.post("/api/photos", async (request, response) => {
     }
 
     const imageBuffer = pngDataUrlToBuffer(imageDataUrl);
-    const filename = await savePngFile(uploadsDir, "photo", imageBuffer);
+    const savedImage = await saveGeneratedPngFile(uploadsDir, imageBuffer);
+    void cleanupGeneratedImages(uploadsDir, historyKeepLimit).catch((error) => {
+      console.warn("Nao foi possivel limpar historico de imagens geradas.", error);
+    });
+    const imageUrl = getPublicUploadUrl(savedImage.relativePath, port);
 
     response.json({
-      url: getPublicDownloadPageUrl(filename, port),
-      imageUrl: getPublicFileUrl(filename, port),
+      id: savedImage.id,
+      url: imageUrl,
+      imageUrl,
+      createdAt: savedImage.createdAt,
+      filename: savedImage.filename,
     });
   } catch (error) {
     response.status(400).json({
@@ -86,12 +108,10 @@ app.get("/download/:filename/file", (request, response) => {
     return;
   }
 
-  response.download(path.join(uploadsDir, filename), "ska-tech-hub-foto.png");
+  response.download(path.join(uploadsDir, filename), "foto-cabine-ia.png");
 });
 
 app.post("/api/generate-ai-photo", async (request, response) => {
-  let originalFilename: string | undefined;
-
   try {
     const { imageDataUrl, style, customPrompt } = request.body as GenerateAiPhotoBody;
 
@@ -106,7 +126,7 @@ app.post("/api/generate-ai-photo", async (request, response) => {
     }
 
     const originalImage = dataUrlToImageFile(imageDataUrl);
-    originalFilename = await saveImageFile(uploadsDir, "original", originalImage);
+    const originalFilename = await saveImageFile(uploadsDir, "original", originalImage);
     const imagePath = path.join(uploadsDir, originalFilename);
     const aiImageBuffer = await generateStyledImageWithGemini({
       imagePath,
@@ -124,27 +144,39 @@ app.post("/api/generate-ai-photo", async (request, response) => {
   } catch (error) {
     const geminiError = normalizeRouteError(error);
     console.warn(
-      "Falha ao gerar imagem com IA. Usando foto original como fallback:",
+      "Falha ao gerar imagem com IA:",
       geminiError.kind,
       geminiError.message,
     );
 
-    if (!originalFilename) {
-      response.status(500).json({
-        success: false,
-        error: geminiError.message,
-        errorKind: geminiError.kind,
-      });
-      return;
-    }
-
-    response.json({
-      success: true,
-      imageUrl: getPublicFileUrl(originalFilename, port),
+    response.status(getHttpStatusForGeminiError(geminiError)).json({
+      success: false,
       aiGenerated: false,
-      warning: `${getFriendlyGeminiErrorMessage(geminiError)} Geramos uma versao local como alternativa.`,
+      error: getFriendlyGeminiErrorMessage(geminiError),
       errorKind: geminiError.kind,
     });
+  }
+});
+
+app.get("/api/photos/history", async (request, response) => {
+  const requestedLimit = Number(request.query.limit ?? historyListLimit);
+  const limit = Number.isFinite(requestedLimit)
+    ? Math.min(Math.max(Math.trunc(requestedLimit), 1), 50)
+    : historyListLimit;
+
+  try {
+    const images = await listGeneratedImages(uploadsDir, limit);
+    response.json(
+      images.map((image) => ({
+        id: image.id,
+        url: getPublicUploadUrl(image.relativePath, port),
+        createdAt: image.createdAt,
+        filename: image.filename,
+      })),
+    );
+  } catch (error) {
+    console.warn("Nao foi possivel listar historico de fotos.", error);
+    response.status(500).json({ error: "Nao foi possivel listar o historico de fotos." });
   }
 });
 
@@ -156,6 +188,50 @@ app.listen(port, "0.0.0.0", () => {
   console.log(`Servidor local do Fotos de IA em http://${getPublicHost()}:${port}`);
   console.log(formatGeminiDiagnosticsForLog());
 });
+
+function resolveCorsOrigin(origin: string | undefined, callback: (error: Error | null, allow?: boolean) => void): void {
+  if (!origin || isAllowedFrontendOrigin(origin)) {
+    callback(null, true);
+    return;
+  }
+
+  callback(new Error(`Origem nao permitida pelo CORS: ${origin}`));
+}
+
+function isAllowedFrontendOrigin(origin: string): boolean {
+  const configuredOrigins = (process.env.FRONTEND_ORIGINS ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+
+  if (configuredOrigins.includes(origin)) return true;
+
+  try {
+    const url = new URL(origin);
+    if (url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "::1") return true;
+    if (url.hostname.endsWith(".trycloudflare.com") || url.hostname.endsWith(".pages.dev")) return true;
+    if (url.protocol === "http:" && isPrivateIpv4(url.hostname)) return true;
+  } catch {
+    return false;
+  }
+
+  return false;
+}
+
+function isPrivateIpv4(hostname: string): boolean {
+  const parts = hostname.split(".").map((part) => Number(part));
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) {
+    return false;
+  }
+
+  const [first, second] = parts;
+  return (
+    first === 10 ||
+    (first === 172 && second >= 16 && second <= 31) ||
+    (first === 192 && second === 168) ||
+    (first === 169 && second === 254)
+  );
+}
 
 function normalizeRouteError(error: unknown): GeminiServiceError {
   if (error instanceof GeminiServiceError) return error;
@@ -183,6 +259,24 @@ function getFriendlyGeminiErrorMessage(error: GeminiServiceError): string {
     case "unknown_error":
     default:
       return `A IA nao respondeu: ${error.message}`;
+  }
+}
+
+function getHttpStatusForGeminiError(error: GeminiServiceError): number {
+  switch (error.kind) {
+    case "invalid_api_key":
+      return 401;
+    case "missing_api_key":
+      return 500;
+    case "quota_error":
+      return 429;
+    case "model_error":
+    case "network_error":
+    case "empty_image_response":
+      return 502;
+    case "unknown_error":
+    default:
+      return 500;
   }
 }
 
@@ -309,7 +403,7 @@ function renderDownloadPage(filename: string, serverPort: number): string {
         <p>Toque em baixar para salvar no celular. Se o download nao iniciar, use compartilhar.</p>
       </header>
       <div class="actions">
-        <a href="${downloadUrl}" download="ska-tech-hub-foto.png">Baixar imagem</a>
+        <a href="${downloadUrl}" download="foto-cabine-ia.png">Baixar imagem</a>
         <button class="secondary" id="shareButton" type="button">Compartilhar imagem</button>
       </div>
       <img src="${imageUrl}" alt="Foto final gerada pelo Fotos de IA" />
@@ -321,9 +415,9 @@ function renderDownloadPage(filename: string, serverPort: number): string {
         try {
           const response = await fetch("${imageUrl}");
           const blob = await response.blob();
-          const file = new File([blob], "ska-tech-hub-foto.png", { type: blob.type || "image/png" });
+          const file = new File([blob], "foto-cabine-ia.png", { type: blob.type || "image/png" });
           if (navigator.canShare && navigator.canShare({ files: [file] })) {
-            await navigator.share({ files: [file], title: "Foto SKA Tech Hub", text: "Minha foto do Fotos de IA." });
+            await navigator.share({ files: [file], title: "Foto Cabine IA", text: "Minha foto do Fotos de IA." });
             return;
           }
           window.location.href = "${downloadUrl}";

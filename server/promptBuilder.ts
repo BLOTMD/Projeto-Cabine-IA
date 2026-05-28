@@ -1,8 +1,5 @@
 import type { PhotoStyleId } from "../src/types";
 
-const BASE_IMAGE_PROMPT =
-  "Edit this event photo. Preserve all people, faces, poses, and group composition. Do not remove anyone. Apply style:";
-
 export const STYLE_PROMPTS: Record<PhotoStyleId, string> = {
   "cyberpunk-profissional": "clean professional cyberpunk, neon lights, futuristic city, realistic",
   "executivo-tech": "modern tech executive, innovation office, polished corporate lighting",
@@ -13,7 +10,6 @@ export const STYLE_PROMPTS: Record<PhotoStyleId, string> = {
   "anime-tech": "clean anime technology style, vibrant futuristic background",
   "ska-tech-hub-inovacao": "SKA Tech Hub innovation, automation, VR, 3D printing, digital industry",
   "retrato-cinematografico": "cinematic portrait enhancement, better light, contrast, sharpness",
-  "teste-api": "ok",
   "prompt-personalizado": "custom user style",
   careca: "fun bald version, natural skin, recognizable face",
   barba: "full beard, rugged styling, natural portrait",
@@ -30,24 +26,70 @@ export const STYLE_PROMPTS: Record<PhotoStyleId, string> = {
   "cientista-doido": "fun mad scientist, lab coat, glowing lab equipment",
   lenhador: "friendly lumberjack, plaid shirt, warm forest background",
   senhor: "tasteful older version, gray hair, recognizable identity",
-  musculoso: "humorous muscular fitness poster, playful gym atmosphere",
   robo: "friendly robot cyborg, subtle metal details, glowing circuits",
   rei: "playful royal noble, crown, elegant cape, polished portrait",
   fazendeiro: "friendly farmer, straw hat, countryside daylight",
 };
 
+export const baseIdentityPrompt = [
+  "Use the uploaded photo as the strict identity reference.",
+  "Preserve the same people from the original image, keeping their facial identity, age appearance, skin tone, hairstyle, facial proportions, expression, body position, relative placement, visible body areas, and clothing structure as close as possible.",
+  "Do not add extra people. Do not remove any person. Do not replace faces. Do not change the number of people.",
+  "If the original photo contains a couple, trio, or group, every visible person must remain present, recognizable, clearly separated, and represented with similar importance.",
+].join(" ");
+
+export const qualityPrompt = [
+  "Generate a high-quality, sharp, well-lit, professional event-photo result.",
+  "Maintain high facial fidelity, realistic anatomy, natural proportions, aligned eyes, correct mouth and nose structure, coherent hair, and well-formed hands and fingers.",
+  "Avoid distorted faces, duplicated faces, swapped identities, deformed hands, extra fingers, missing fingers, extra limbs, melted features, asymmetry, artifacts, blur, oversmoothing, low-detail results, strange cropping, and inconsistent lighting.",
+].join(" ");
+
+const styleApplicationPrompt = [
+  "Apply the selected theme/style clearly through the environment, lighting, clothing treatment, textures, and tasteful supporting details.",
+  "The style must never cover faces, hide people, replace identity, add background characters, create crowds, or introduce unrelated objects.",
+  "If strong stylization conflicts with preserving the people accurately, prioritize identity, anatomy, and group composition over extreme style changes.",
+].join(" ");
+
+const compositionPrompt = [
+  "Keep the original framing, camera angle, body orientation, face direction, relative sizes, and group layout as close as possible.",
+  "Do not zoom in if it cuts a person out, and do not zoom out so far that faces lose importance.",
+  "Keep the people as the main subject; the background should support the theme without competing with faces.",
+].join(" ");
+
+const economyPrompt = [
+  "Use a controlled, stable composition with a clean thematic background, moderate scene complexity, and detail concentrated on faces, bodies, and important clothing elements.",
+  "Avoid visual clutter, excessive secondary objects, chaotic lighting, radical reinterpretation, and unnecessary micro-detail in the background.",
+].join(" ");
+
+const negativePrompt = [
+  "Negative constraints: no extra people, no missing people, no replaced faces, no identity swap, no duplicated faces, no hidden people, no extra limbs, no extra fingers, no deformed hands, no distorted anatomy, no melted facial features, no random objects, no unrelated symbols, no text, no watermark, no signature, no blurry or low-detail output.",
+].join(" ");
+
 export async function buildImagePrompt(style: string, customPrompt?: string): Promise<string> {
   const styleId = style as PhotoStyleId;
-  if (styleId === "teste-api") return STYLE_PROMPTS["teste-api"];
 
-  const selectedPrompt = styleId === "prompt-personalizado"
-    ? normalizeCustomPrompt(customPrompt)
-    : STYLE_PROMPTS[styleId] ?? STYLE_PROMPTS["cyberpunk-profissional"];
+  const selectedPrompt =
+    normalizeCustomPrompt(customPrompt) ??
+    STYLE_PROMPTS[styleId] ??
+    STYLE_PROMPTS["cyberpunk-profissional"];
 
-  return `${BASE_IMAGE_PROMPT} ${selectedPrompt}.`;
+  return buildComprehensivePrompt(selectedPrompt);
 }
 
-function normalizeCustomPrompt(customPrompt?: string): string {
+function normalizeCustomPrompt(customPrompt?: string): string | undefined {
   const prompt = customPrompt?.trim().replace(/\s+/g, " ");
-  return prompt ? prompt.slice(0, 360) : STYLE_PROMPTS["prompt-personalizado"];
+  return prompt ? prompt.slice(0, 520) : undefined;
+}
+
+function buildComprehensivePrompt(selectedStyle: string): string {
+  return [
+    baseIdentityPrompt,
+    qualityPrompt,
+    compositionPrompt,
+    styleApplicationPrompt,
+    economyPrompt,
+    `Selected theme/style or custom instruction: ${selectedStyle}.`,
+    "Produce one final edited image that follows the selected theme while preserving every original person with strict facial and anatomical fidelity.",
+    negativePrompt,
+  ].join("\n\n");
 }
