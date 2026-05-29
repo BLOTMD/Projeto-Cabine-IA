@@ -67,13 +67,34 @@ const negativePrompt = [
 
 export async function buildImagePrompt(style: string, customPrompt?: string): Promise<string> {
   const styleId = style as PhotoStyleId;
+  const normalizedCustomPrompt = normalizeCustomPrompt(customPrompt);
+  const presetPrompt = getPresetPrompt(styleId, Boolean(normalizedCustomPrompt));
 
   const selectedPrompt =
-    normalizeCustomPrompt(customPrompt) ??
-    STYLE_PROMPTS[styleId] ??
+    composeSelectedPrompt(presetPrompt, normalizedCustomPrompt) ??
     STYLE_PROMPTS["cyberpunk-profissional"];
 
   return buildComprehensivePrompt(selectedPrompt);
+}
+
+function getPresetPrompt(styleId: PhotoStyleId, hasCustomPrompt: boolean): string | undefined {
+  if (styleId === "prompt-personalizado" && hasCustomPrompt) return undefined;
+  return STYLE_PROMPTS[styleId];
+}
+
+function composeSelectedPrompt(
+  presetPrompt?: string,
+  customPrompt?: string,
+): string | undefined {
+  if (presetPrompt && customPrompt) {
+    return [
+      `Apply the selected preset effect: ${presetPrompt}.`,
+      `Additionally, apply this custom request: ${customPrompt}.`,
+      "Apply both requests together in one coherent final image without letting either request override the other.",
+    ].join(" ");
+  }
+
+  return presetPrompt ?? customPrompt;
 }
 
 function normalizeCustomPrompt(customPrompt?: string): string | undefined {

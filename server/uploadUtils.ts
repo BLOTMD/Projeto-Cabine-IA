@@ -101,6 +101,14 @@ export function getPublicUploadUrl(relativePath: string, port: number): string {
   return `http://${getPublicHost()}:${port}/uploads/${cleanPath}`;
 }
 
+export function getPublicPhotoViewUrl(id: string, port: number): string {
+  const publicBaseUrl = getPublicBaseUrl();
+  const cleanId = encodeURIComponent(id);
+  if (publicBaseUrl) return `${publicBaseUrl}/photo/${cleanId}`;
+
+  return `http://${getPublicHost()}:${port}/photo/${cleanId}`;
+}
+
 export function getPublicDownloadPageUrl(filename: string, port: number): string {
   const publicBaseUrl = getPublicBaseUrl();
   if (publicBaseUrl) return `${publicBaseUrl}/download/${filename}`;

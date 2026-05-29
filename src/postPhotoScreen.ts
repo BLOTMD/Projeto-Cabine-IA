@@ -232,8 +232,9 @@ export function showResultState({
 
 async function renderQrCode(result: ProcessedPhotoResult, container: HTMLElement): Promise<void> {
   try {
-    if (isPublicImageUrl(result.processedImageUrl)) {
-      container.replaceChildren(createQRCode(result.processedImageUrl));
+    const existingPhotoPageUrl = getExistingPhotoPageUrl(result.processedImageUrl);
+    if (existingPhotoPageUrl && isPublicImageUrl(existingPhotoPageUrl)) {
+      container.replaceChildren(createQRCode(existingPhotoPageUrl));
       return;
     }
 
@@ -248,6 +249,27 @@ async function renderQrCode(result: ProcessedPhotoResult, container: HTMLElement
     container.replaceChildren(
       createQrWarning(message),
     );
+  }
+}
+
+function getExistingPhotoPageUrl(value: string): string | undefined {
+  try {
+    const url = new URL(value, window.location.href);
+    const pathname = url.pathname.toLowerCase();
+
+    if (pathname.startsWith("/photo/") || pathname.startsWith("/download/")) {
+      return url.toString();
+    }
+
+    const match = url.pathname.match(/\/uploads\/generated\/(generated-\d{8}-\d{6}-[a-z0-9]{6})\.png$/i);
+    if (!match) return undefined;
+
+    url.pathname = `/photo/${match[1]}`;
+    url.search = "";
+    url.hash = "";
+    return url.toString();
+  } catch {
+    return undefined;
   }
 }
 

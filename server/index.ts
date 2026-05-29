@@ -1,6 +1,7 @@
 import cors from "cors";
 import dotenv from "dotenv";
 import express from "express";
+import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { GeminiServiceError, formatGeminiDiagnosticsForLog, getGeminiApiKeyDiagnostics } from "./geminiConfig";
@@ -12,6 +13,7 @@ import {
   getPublicDownloadPageUrl,
   getPublicFileUrl,
   getPublicHost,
+  getPublicPhotoViewUrl,
   getPublicUploadUrl,
   listGeneratedImages,
   pngDataUrlToBuffer,
@@ -76,11 +78,13 @@ app.post("/api/photos", async (request, response) => {
       console.warn("Nao foi possivel limpar historico de imagens geradas.", error);
     });
     const imageUrl = getPublicUploadUrl(savedImage.relativePath, port);
+    const viewUrl = getPublicPhotoViewUrl(savedImage.id, port);
 
     response.json({
       id: savedImage.id,
-      url: imageUrl,
+      url: viewUrl,
       imageUrl,
+      viewUrl,
       createdAt: savedImage.createdAt,
       filename: savedImage.filename,
     });
@@ -178,6 +182,26 @@ app.get("/api/photos/history", async (request, response) => {
     console.warn("Nao foi possivel listar historico de fotos.", error);
     response.status(500).json({ error: "Nao foi possivel listar o historico de fotos." });
   }
+});
+
+app.get("/photo/:id", async (request, response) => {
+  const id = getSafeGeneratedPhotoId(request.params.id);
+  if (!id || !(await generatedPhotoExists(id))) {
+    response.status(404).type("html").send(renderPhotoPageNotFound());
+    return;
+  }
+
+  response.type("html").send(renderGeneratedPhotoPage(id));
+});
+
+app.get("/photo/:id/file", async (request, response) => {
+  const id = getSafeGeneratedPhotoId(request.params.id);
+  if (!id || !(await generatedPhotoExists(id))) {
+    response.status(404).send("Foto nao encontrada.");
+    return;
+  }
+
+  response.download(getGeneratedPhotoFilePath(id), "foto-cabine-ia.png");
 });
 
 app.get("*", (_request, response) => {
@@ -283,6 +307,292 @@ function getHttpStatusForGeminiError(error: GeminiServiceError): number {
 function getSafePngFilename(value: string): string | undefined {
   if (!/^[a-z0-9-]+\.png$/i.test(value)) return undefined;
   return value;
+}
+
+function getSafeGeneratedPhotoId(value: string): string | undefined {
+  if (!/^generated-\d{8}-\d{6}-[a-z0-9]{6}$/i.test(value)) return undefined;
+  return value;
+}
+
+function getGeneratedPhotoFilename(id: string): string {
+  return `${id}.png`;
+}
+
+function getGeneratedPhotoFilePath(id: string): string {
+  return path.join(uploadsDir, "generated", getGeneratedPhotoFilename(id));
+}
+
+async function generatedPhotoExists(id: string): Promise<boolean> {
+  try {
+    const stats = await fs.stat(getGeneratedPhotoFilePath(id));
+    return stats.isFile();
+  } catch {
+    return false;
+  }
+}
+
+function renderGeneratedPhotoPage(id: string): string {
+  const filename = getGeneratedPhotoFilename(id);
+  const imageUrl = `/uploads/generated/${encodeURIComponent(filename)}`;
+  const downloadUrl = `/photo/${encodeURIComponent(id)}/file`;
+  const publicViewUrl = getPublicPhotoViewUrl(id, port);
+
+  return renderPhotoViewPage({
+    title: "Sua foto esta pronta!",
+    message: "Toque em baixar para salvar a imagem final no celular.",
+    imageUrl,
+    downloadUrl,
+    publicUrl: publicViewUrl,
+    showImage: true,
+  });
+}
+
+function renderPhotoPageNotFound(): string {
+  return renderPhotoViewPage({
+    title: "Foto nao encontrada",
+    message: "A imagem pode ter expirado ou sido removida do servidor.",
+    imageUrl: "",
+    downloadUrl: "",
+    publicUrl: "",
+    showImage: false,
+  });
+}
+
+function renderPhotoViewPage({
+  title,
+  message,
+  imageUrl,
+  downloadUrl,
+  publicUrl,
+  showImage,
+}: {
+  title: string;
+  message: string;
+  imageUrl: string;
+  downloadUrl: string;
+  publicUrl: string;
+  showImage: boolean;
+}): string {
+  const safeTitle = escapeHtml(title);
+  const safeMessage = escapeHtml(message);
+  const imageMarkup = showImage
+    ? `<figure class="photo-frame"><img src="${imageUrl}" alt="Foto final gerada pelo Fotos de IA" /></figure>`
+    : `<div class="empty-state" role="status">Foto indisponivel.</div>`;
+  const actionMarkup = showImage
+    ? `<button id="downloadButton" type="button">Baixar imagem</button>`
+    : "";
+  const publicUrlMarkup = publicUrl ? `<small>${escapeHtml(publicUrl)}</small>` : "";
+
+  return `<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>${safeTitle}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        color: #ffffff;
+        background: #123b5a;
+        font-family: Montserrat, Arial, sans-serif;
+        --blue: #0086c9;
+        --blue-dark: #123b5a;
+        --blue-deep: #0b2f4a;
+        --orange: #ff8a18;
+        --orange-dark: #e96f00;
+        --muted: #d7e9f5;
+        --panel: rgba(7, 43, 72, 0.82);
+      }
+      * { box-sizing: border-box; }
+      html { min-width: 320px; min-height: 100%; }
+      body {
+        position: relative;
+        min-width: 320px;
+        min-height: 100vh;
+        margin: 0;
+        padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+        overflow-x: hidden;
+        isolation: isolate;
+        background:
+          linear-gradient(152deg, transparent 0 30%, rgba(255, 138, 24, 0.55) 30.08% 30.2%, transparent 30.28%),
+          linear-gradient(152deg, transparent 0 56%, rgba(0, 134, 201, 0.45) 56.08% 56.22%, transparent 56.3%),
+          linear-gradient(152deg, transparent 0 74%, rgba(255, 138, 24, 0.46) 74.08% 74.24%, transparent 74.32%),
+          linear-gradient(145deg, var(--blue-dark) 0%, var(--blue-deep) 62%, #0f4f78 100%);
+      }
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        background: linear-gradient(145deg, rgba(255, 138, 24, 0.95), rgba(255, 138, 24, 0.58));
+        clip-path: polygon(0 0, 66% 0, 43% 44%, 0 70%);
+      }
+      body::after {
+        content: "";
+        position: fixed;
+        left: -92px;
+        top: 44%;
+        z-index: 0;
+        width: 320px;
+        height: 138px;
+        pointer-events: none;
+        background: linear-gradient(135deg, var(--orange), var(--orange-dark));
+        clip-path: polygon(10% 0, 100% 0, 88% 100%, 0 100%);
+        opacity: 0.9;
+        transform: skewY(-27deg);
+      }
+      main {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        gap: 14px;
+        width: min(100%, 760px);
+        min-height: calc(100vh - 34px);
+        margin: 0 auto;
+        align-content: center;
+      }
+      header { padding: 4px 0 2px; }
+      .brand {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 4px;
+        padding: 8px 10px;
+        border: 1px solid rgba(255, 138, 24, 0.36);
+        border-radius: 8px;
+        color: #ffffff;
+        background: rgba(18, 59, 90, 0.78);
+        box-shadow: 0 12px 30px rgba(0, 20, 38, 0.24);
+        font-size: 0.95rem;
+        font-weight: 650;
+        text-transform: uppercase;
+      }
+      .brand strong { color: #ffffff; font-size: 1.18em; font-weight: 950; }
+      .brand span, .brand em { color: var(--orange); font-style: normal; font-weight: 600; }
+      .brand em { text-transform: none; }
+      .brand b { margin-left: 4px; color: #ffffff; font-family: Arial, sans-serif; }
+      h1 {
+        margin: 12px 0 6px;
+        color: #ffffff;
+        font-size: clamp(2rem, 9vw, 4rem);
+        line-height: 0.98;
+        letter-spacing: 0;
+        text-shadow: 0 4px 22px rgba(0, 20, 38, 0.38);
+      }
+      p { margin: 0; color: rgba(255, 255, 255, 0.9); font-size: clamp(0.96rem, 3.8vw, 1.15rem); line-height: 1.4; }
+      .photo-frame,
+      .empty-state {
+        margin: 0;
+        padding: clamp(0.55rem, 2.6vw, 0.85rem);
+        border: 1px solid rgba(255, 138, 24, 0.34);
+        border-radius: 8px;
+        background:
+          linear-gradient(145deg, rgba(255, 138, 24, 0.08), transparent 42%),
+          var(--panel);
+        box-shadow: 0 18px 42px rgba(0, 20, 38, 0.28);
+        backdrop-filter: blur(10px);
+      }
+      .empty-state {
+        display: grid;
+        min-height: 220px;
+        place-items: center;
+        color: var(--muted);
+        font-weight: 800;
+      }
+      img {
+        display: block;
+        width: 100%;
+        max-height: min(66vh, 760px);
+        object-fit: contain;
+        border: 1px solid rgba(0, 134, 201, 0.18);
+        border-radius: 6px;
+        background: transparent;
+      }
+      .actions {
+        position: sticky;
+        bottom: 0;
+        z-index: 2;
+        display: grid;
+        gap: 10px;
+        padding: 6px 0 max(8px, env(safe-area-inset-bottom));
+      }
+      button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 64px;
+        width: 100%;
+        border: 1px solid rgba(0, 134, 201, 0.36);
+        border-radius: 8px;
+        padding: 16px 18px;
+        color: #ffffff;
+        background: linear-gradient(135deg, var(--orange), var(--orange-dark));
+        box-shadow: 0 14px 30px rgba(0, 20, 38, 0.24);
+        font: inherit;
+        font-size: 1.12rem;
+        font-weight: 900;
+        cursor: pointer;
+      }
+      button:hover {
+        border-color: rgba(255, 122, 0, 0.7);
+        background: linear-gradient(135deg, #ff9d36, var(--orange));
+      }
+      .download-status { min-height: 1.2rem; color: rgba(255, 255, 255, 0.84); font-size: 0.88rem; text-align: center; }
+      .download-status:empty { display: none; }
+      small { display: block; color: rgba(255, 255, 255, 0.74); overflow-wrap: anywhere; font-size: 0.75rem; text-align: center; }
+      @media (max-width: 520px) {
+        main { min-height: calc(100vh - 30px); align-content: start; }
+        h1 { margin-top: 10px; }
+        img { max-height: 58vh; }
+        .photo-frame { padding: 0.45rem; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="brand"><strong>SKA</strong><span>TECH</span><em>hub</em><b>&raquo;</b></div>
+        <h1>${safeTitle}</h1>
+        <p>${safeMessage}</p>
+      </header>
+      ${imageMarkup}
+      <div class="actions">
+        ${actionMarkup}
+        <p class="download-status" id="downloadStatus" aria-live="polite"></p>
+      </div>
+      ${publicUrlMarkup}
+    </main>
+    <script>
+      const downloadButton = document.getElementById("downloadButton");
+      const downloadStatus = document.getElementById("downloadStatus");
+      const imageUrl = ${JSON.stringify(imageUrl)};
+      const downloadUrl = ${JSON.stringify(downloadUrl)};
+      const filename = "foto-cabine-ia.png";
+
+      downloadButton?.addEventListener("click", async () => {
+        downloadStatus.textContent = "";
+        try {
+          const response = await fetch(imageUrl, { cache: "no-store" });
+          if (!response.ok) throw new Error("Imagem indisponivel.");
+          const blob = await response.blob();
+          const objectUrl = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = objectUrl;
+          link.download = filename;
+          document.body.append(link);
+          link.click();
+          link.remove();
+          window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+        } catch {
+          downloadStatus.textContent = "Abrindo download direto...";
+          window.location.href = downloadUrl;
+        }
+      });
+    </script>
+  </body>
+</html>`;
 }
 
 function renderDownloadPage(filename: string, serverPort: number): string {
@@ -428,4 +738,13 @@ function renderDownloadPage(filename: string, serverPort: number): string {
     </script>
   </body>
 </html>`;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }

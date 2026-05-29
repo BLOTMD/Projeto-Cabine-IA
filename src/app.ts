@@ -4,7 +4,6 @@ import { createCameraScreen, type CameraScreenController } from "./cameraScreen"
 import { getTechnicalErrorMessage, getUserFacingErrorMessage, logApiConfiguration } from "./config/api";
 import { createHomeScreen } from "./homeScreen";
 import { incrementDevUsageCounter, mountDevUsageCounterPanel } from "./devUsageCounter";
-import { getPhotoTemplate } from "./editor/templates";
 import { processPhotoLocally } from "./processing/localPhotoProcessor";
 import {
   showErrorState,
@@ -207,10 +206,11 @@ async function generatePhotoWithAiOrFallback(
   const optimizedPhotoDataUrl = await prepareImageForApi(photoForApi.dataUrl);
 
   try {
+    const customPromptForApi = customPrompt.trim() || undefined;
     const aiResult = await generateAiPhoto(
       optimizedPhotoDataUrl,
       style.id,
-      style.id === "prompt-personalizado" ? customPrompt : undefined,
+      customPromptForApi,
     );
     const framedResult = await processPhotoLocally(
       {
@@ -301,9 +301,7 @@ function chooseAnotherStyle(): void {
 }
 
 function getStyleForGeneration(): PhotoTemplate {
-  return model.customPrompt.trim()
-    ? getPhotoTemplate("prompt-personalizado")
-    : model.selectedStyle;
+  return model.selectedStyle;
 }
 
 function getGenerationCooldownRemainingMs(): number {

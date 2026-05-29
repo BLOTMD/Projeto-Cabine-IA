@@ -50,7 +50,11 @@ export function isPublicImageUrl(value: string): boolean {
 
     return (
       (url.protocol === "http:" || url.protocol === "https:") &&
-      (url.pathname.toLowerCase().endsWith(".png") || url.pathname.toLowerCase().startsWith("/download/"))
+      (
+        url.pathname.toLowerCase().endsWith(".png") ||
+        url.pathname.toLowerCase().startsWith("/download/") ||
+        url.pathname.toLowerCase().startsWith("/photo/")
+      )
     );
   } catch {
     return false;

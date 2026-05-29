@@ -5,6 +5,7 @@ import type { PhotoHistoryItem } from "../types";
 type UploadPhotoResponse = Partial<PhotoHistoryItem> & {
   url?: string;
   imageUrl?: string;
+  viewUrl?: string;
   error?: string;
 };
 
@@ -27,7 +28,9 @@ export async function uploadFinalPhoto(imageSource: string): Promise<string> {
 
   const data = (await response.json().catch(() => ({}))) as UploadPhotoResponse;
 
-  if (!response.ok || !data.url) {
+  const qrUrl = data.viewUrl ?? data.url;
+
+  if (!response.ok || !qrUrl) {
     const technicalMessage = `POST ${uploadEndpoint} respondeu HTTP ${response.status}. error=${data.error ?? "Resposta sem URL publica."}`;
     throw new ApiClientError(
       "qr_error",
@@ -37,7 +40,7 @@ export async function uploadFinalPhoto(imageSource: string): Promise<string> {
   }
 
   window.dispatchEvent(new CustomEvent<UploadPhotoResponse>("fotos-de-ia:history-updated", { detail: data }));
-  return data.url;
+  return qrUrl;
 }
 
 async function imageSourceToDataUrl(source: string): Promise<string> {
