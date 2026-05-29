@@ -1,6 +1,6 @@
 import { renderBrandHeader } from "./brandHeader";
 import { getTechnicalErrorMessage } from "./config/api";
-import { loadPhotoHistory } from "./storage/photoHistory";
+import { DEFAULT_PHOTO_HISTORY_LIMIT, loadPhotoHistory } from "./storage/photoHistory";
 import type { PhotoHistoryItem } from "./types";
 
 type HomeScreenCallbacks = {
@@ -91,10 +91,14 @@ function createPhotoHistoryBar(screen: HTMLElement): HTMLElement {
 
   header.append(title, status);
 
+  const viewport = document.createElement("div");
+  viewport.className = "home-history__viewport";
+
   const track = document.createElement("div");
   track.className = "home-history__track";
+  viewport.append(track);
 
-  historyBar.append(header, track);
+  historyBar.append(header, viewport);
 
   const refreshHistory = () => {
     void renderPhotoHistory(track, status);
@@ -108,8 +112,9 @@ function createPhotoHistoryBar(screen: HTMLElement): HTMLElement {
 
 async function renderPhotoHistory(track: HTMLElement, status: HTMLElement): Promise<void> {
   try {
-    const history = await loadPhotoHistory();
+    const history = await loadPhotoHistory(DEFAULT_PHOTO_HISTORY_LIMIT);
     track.replaceChildren();
+    track.classList.remove("home-history__track--animated");
 
     if (!history.length) {
       status.textContent = "Nenhuma foto gerada ainda.";
@@ -117,19 +122,37 @@ async function renderPhotoHistory(track: HTMLElement, status: HTMLElement): Prom
     }
 
     status.textContent = "";
-    track.append(...history.map(createHistoryThumbnail));
+    const visiblePhotos = history.slice(0, DEFAULT_PHOTO_HISTORY_LIMIT);
+    const shouldAnimate = visiblePhotos.length > 1;
+    const groups = shouldAnimate ? [visiblePhotos, visiblePhotos] : [visiblePhotos];
+
+    track.classList.toggle("home-history__track--animated", shouldAnimate);
+    track.style.setProperty("--history-duration", `${Math.max(18, visiblePhotos.length * 2.8)}s`);
+    track.append(...groups.map((items, index) => createHistoryGroup(items, index > 0)));
   } catch (error) {
     console.warn("Nao foi possivel carregar historico de fotos.", getTechnicalErrorMessage(error));
     track.replaceChildren();
+    track.classList.remove("home-history__track--animated");
     status.textContent = "Nenhuma foto gerada ainda.";
   }
 }
 
-function createHistoryThumbnail(item: PhotoHistoryItem): HTMLButtonElement {
+function createHistoryGroup(items: PhotoHistoryItem[], isClone: boolean): HTMLElement {
+  const group = document.createElement("div");
+  group.className = "home-history__group";
+  group.append(...items.map((item) => createHistoryThumbnail(item, isClone)));
+  return group;
+}
+
+function createHistoryThumbnail(item: PhotoHistoryItem, isClone = false): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "home-history__thumb";
   button.setAttribute("aria-label", `Abrir foto gerada em ${formatHistoryDate(item.createdAt)}`);
+  if (isClone) {
+    button.tabIndex = -1;
+    button.setAttribute("aria-hidden", "true");
+  }
 
   const image = document.createElement("img");
   image.src = item.url;
@@ -162,6 +185,7 @@ function openHistoryImageModal(item: PhotoHistoryItem): void {
 
   const closeModal = () => {
     window.removeEventListener("keydown", handleKeyDown);
+    document.body.classList.remove("has-photo-history-modal");
     overlay.remove();
   };
 
@@ -176,6 +200,7 @@ function openHistoryImageModal(item: PhotoHistoryItem): void {
   window.addEventListener("keydown", handleKeyDown);
 
   overlay.append(closeButton, image);
+  document.body.classList.add("has-photo-history-modal");
   document.body.append(overlay);
   closeButton.focus();
 }

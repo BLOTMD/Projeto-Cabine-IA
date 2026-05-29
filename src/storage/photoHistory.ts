@@ -1,7 +1,9 @@
 import { buildApiUrl, createApiConnectionError } from "../config/api";
 import type { PhotoHistoryItem } from "../types";
 
-export async function loadPhotoHistory(limit = 20): Promise<PhotoHistoryItem[]> {
+export const DEFAULT_PHOTO_HISTORY_LIMIT = 30;
+
+export async function loadPhotoHistory(limit = DEFAULT_PHOTO_HISTORY_LIMIT): Promise<PhotoHistoryItem[]> {
   const endpoint = buildApiUrl(`/api/photos/history?limit=${encodeURIComponent(String(limit))}`);
   let response: Response;
 

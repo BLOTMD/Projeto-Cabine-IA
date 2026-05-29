@@ -30,7 +30,8 @@ const __dirname = path.dirname(__filename);
 const projectRoot = path.resolve(__dirname, "..");
 const uploadsDir = path.join(__dirname, "uploads");
 const port = Number(process.env.PORT ?? process.env.PHOTO_SERVER_PORT ?? 3000);
-const historyListLimit = 20;
+const historyListLimit = 30;
+const historyMaxListLimit = 60;
 const historyKeepLimit = 100;
 
 const app = express();
@@ -165,7 +166,7 @@ app.post("/api/generate-ai-photo", async (request, response) => {
 app.get("/api/photos/history", async (request, response) => {
   const requestedLimit = Number(request.query.limit ?? historyListLimit);
   const limit = Number.isFinite(requestedLimit)
-    ? Math.min(Math.max(Math.trunc(requestedLimit), 1), 50)
+    ? Math.min(Math.max(Math.trunc(requestedLimit), 1), historyMaxListLimit)
     : historyListLimit;
 
   try {

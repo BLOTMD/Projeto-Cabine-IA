@@ -370,6 +370,7 @@ body.has-dev-usage-counter .screen:not(.home-screen) {
 }
 
 .home-history {
+  --history-gap: clamp(0.48rem, 0.85vw, 0.6rem);
   position: relative;
   z-index: 2;
   display: grid;
@@ -417,15 +418,37 @@ body.has-dev-usage-counter .screen:not(.home-screen) {
   display: none;
 }
 
+.home-history__viewport {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
 .home-history__track {
   display: flex;
+  width: max-content;
+  min-width: 100%;
+  overflow: visible;
+  transform: translate3d(0, 0, 0);
+}
+
+.home-history__track--animated {
+  animation: home-history-river var(--history-duration, 42s) linear infinite;
+  will-change: transform;
+}
+
+.home-history:hover .home-history__track--animated,
+.home-history:focus-within .home-history__track--animated,
+body.has-photo-history-modal .home-history__track--animated {
+  animation-play-state: paused;
+}
+
+.home-history__group {
+  display: flex;
+  flex: 0 0 auto;
   min-width: 0;
-  gap: 0.6rem;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(var(--ska-orange-rgb), 0.76) transparent;
-  scroll-behavior: smooth;
+  gap: var(--history-gap);
+  padding-right: var(--history-gap);
 }
 
 .home-history__thumb {
@@ -1695,6 +1718,22 @@ body.has-dev-usage-counter .screen:not(.home-screen) {
   }
 }
 
+@keyframes home-history-river {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-history__track--animated {
+    animation: none;
+  }
+}
+
 @media (max-width: 1100px) {
   .screen-header {
     align-items: flex-start;
@@ -1904,6 +1943,7 @@ body.has-dev-usage-counter .screen:not(.home-screen) {
   }
 
   .home-history {
+    --history-gap: 0.48rem;
     grid-template-columns: 1fr;
     gap: 0.5rem;
     min-height: 6.1rem;
@@ -1927,10 +1967,6 @@ body.has-dev-usage-counter .screen:not(.home-screen) {
     margin: 0;
     font-size: 0.74rem;
     text-align: right;
-  }
-
-  .home-history__track {
-    gap: 0.48rem;
   }
 
   .home-history__thumb {
