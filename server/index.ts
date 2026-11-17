@@ -4,8 +4,8 @@ import express from "express";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { GeminiServiceError, formatGeminiDiagnosticsForLog, getGeminiApiKeyDiagnostics } from "./geminiConfig";
-import { generateStyledImageWithGemini } from "./geminiImageService";
+import { OpenAIServiceError, formatOpenAIDiagnosticsForLog, getOpenAIApiKeyDiagnostics } from "./openaiConfig";
+import { generateStyledImageWithOpenAI } from "./openaiImageService";
 import {
   cleanupGeneratedImages,
   dataUrlToImageFile,
@@ -61,7 +61,7 @@ app.get("/api/health", (_request, response) => {
     port,
     publicBaseUrl: getPublicBaseUrl(),
     publicHost: getPublicHost(),
-    gemini: getGeminiApiKeyDiagnostics(),
+    openai: getOpenAIApiKeyDiagnostics(),
   });
 });
 
@@ -133,7 +133,7 @@ app.post("/api/generate-ai-photo", async (request, response) => {
     const originalImage = dataUrlToImageFile(imageDataUrl);
     const originalFilename = await saveImageFile(uploadsDir, "original", originalImage);
     const imagePath = path.join(uploadsDir, originalFilename);
-    const aiImageBuffer = await generateStyledImageWithGemini({
+    const aiImageBuffer = await generateStyledImageWithOpenAI({
       imagePath,
       imageMimeType: originalImage.mimeType,
       style,
@@ -147,18 +147,18 @@ app.post("/api/generate-ai-photo", async (request, response) => {
       aiGenerated: true,
     });
   } catch (error) {
-    const geminiError = normalizeRouteError(error);
+    const openAIError = normalizeRouteError(error);
     console.warn(
       "Falha ao gerar imagem com IA:",
-      geminiError.kind,
-      geminiError.message,
+      openAIError.kind,
+      openAIError.message,
     );
 
-    response.status(getHttpStatusForGeminiError(geminiError)).json({
+    response.status(getHttpStatusForOpenAIError(openAIError)).json({
       success: false,
       aiGenerated: false,
-      error: getFriendlyGeminiErrorMessage(geminiError),
-      errorKind: geminiError.kind,
+      error: getFriendlyOpenAIErrorMessage(openAIError),
+      errorKind: openAIError.kind,
     });
   }
 });
@@ -211,7 +211,7 @@ app.get("*", (_request, response) => {
 
 app.listen(port, "0.0.0.0", () => {
   console.log(`Servidor local do Fotos de IA em http://${getPublicHost()}:${port}`);
-  console.log(formatGeminiDiagnosticsForLog());
+  console.log(formatOpenAIDiagnosticsForLog());
 });
 
 function resolveCorsOrigin(origin: string | undefined, callback: (error: Error | null, allow?: boolean) => void): void {
@@ -258,36 +258,36 @@ function isPrivateIpv4(hostname: string): boolean {
   );
 }
 
-function normalizeRouteError(error: unknown): GeminiServiceError {
-  if (error instanceof GeminiServiceError) return error;
+function normalizeRouteError(error: unknown): OpenAIServiceError {
+  if (error instanceof OpenAIServiceError) return error;
 
-  return new GeminiServiceError(
+  return new OpenAIServiceError(
     "unknown_error",
     error instanceof Error ? error.message : "Nao foi possivel gerar a imagem com IA.",
   );
 }
 
-function getFriendlyGeminiErrorMessage(error: GeminiServiceError): string {
+function getFriendlyOpenAIErrorMessage(error: OpenAIServiceError): string {
   switch (error.kind) {
     case "missing_api_key":
-      return "Chave Gemini ausente no backend. Verifique GEMINI_API_KEY no .env e reinicie o servidor.";
+      return "Chave OpenAI ausente no backend. Configure OPENAI_API_KEY no .env e reinicie o servidor.";
     case "invalid_api_key":
-      return `Chave Gemini invalida: ${error.message}`;
+      return `Chave OpenAI invalida: ${error.message}`;
     case "model_error":
-      return "Modelo Gemini indisponivel ou incompativel com geracao de imagem. Verifique GEMINI_IMAGE_MODEL.";
+      return "Modelo OpenAI indisponivel ou incompativel com edicao de imagem. Verifique OPENAI_IMAGE_MODEL.";
     case "quota_error":
-      return "Limite ou quota do Gemini excedido. Verifique billing, cota e limites do projeto Google.";
+      return "Limite, credito ou quota da OpenAI excedido. Verifique billing e limites do projeto.";
     case "network_error":
-      return "Erro de rede ao chamar o Gemini. Verifique conexao, DNS ou bloqueios de firewall.";
+      return "Erro de rede ao chamar a OpenAI. Verifique conexao, DNS ou bloqueios de firewall.";
     case "empty_image_response":
-      return "O Gemini respondeu, mas nao retornou uma imagem.";
+      return "A OpenAI respondeu, mas nao retornou uma imagem.";
     case "unknown_error":
     default:
       return `A IA nao respondeu: ${error.message}`;
   }
 }
 
-function getHttpStatusForGeminiError(error: GeminiServiceError): number {
+function getHttpStatusForOpenAIError(error: OpenAIServiceError): number {
   switch (error.kind) {
     case "invalid_api_key":
       return 401;

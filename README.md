@@ -1,125 +1,48 @@
-# Fotos de IA com Gemini
+# Fotos de IA com OpenAI
 
-App Vite + TypeScript para tirar uma foto, escolher um estilo e gerar uma imagem com IA. O frontend pode ser publicado como site estatico, mas a chamada ao Gemini fica no backend Node/Express para proteger a chave.
+App Vite + TypeScript para tirar uma foto, escolher um estilo e gerar uma imagem. A chamada de edicao usa a API de imagens da OpenAI no backend Node/Express; a chave nunca vai para o navegador.
 
-## Importante sobre a chave Gemini
+## Configuracao
 
-Use `GEMINI_API_KEY` no `.env` do backend.
-
-Nao use `VITE_GEMINI_API_KEY`. Variaveis com prefixo `VITE_` entram no bundle do navegador e ficam publicas.
-
-O backend valida a chave antes da chamada:
-
-```text
-GEMINI_API_KEY precisa existir
-GEMINI_API_KEY normalmente comeca com AIza
-placeholders sao recusados
-```
-
-No log, o servidor mostra apenas diagnostico seguro:
-
-```text
-exists=true startsWithAIza=true length=... first4=AIza
-```
-
-## Configurar
-
-Exemplo de `.env` local:
+No `.env` do backend, configure sua chave da plataforma da API OpenAI (ChatGPT Plus nao inclui automaticamente creditos da API):
 
 ```env
 VITE_API_URL=http://localhost:3000
 VITE_BASE_PATH=/
-
-GEMINI_API_KEY=sua_chave_real_do_google_ai_studio
-GEMINI_MODEL=gemini-2.5-flash
-GEMINI_IMAGE_MODEL=gemini-2.5-flash-image
+OPENAI_API_KEY=sua_chave_openai_aqui
+OPENAI_IMAGE_MODEL=gpt-image-2
+ENABLE_PROMPT_ENHANCEMENT=false
+OPENAI_TEXT_MODEL=gpt-4.1-mini
 PUBLIC_BASE_URL=
 PORT=3000
-AI_PROVIDER=gemini
 AI_MOCK_MODE=false
 ```
 
-Com `PUBLIC_BASE_URL` vazio, o backend tenta detectar o IP da rede para o QR Code. Para celular na mesma rede, voce tambem pode preencher manualmente:
+Nunca use `VITE_OPENAI_API_KEY`: variaveis `VITE_` sao publicadas no bundle do navegador. Nao compartilhe nem envie sua chave ao Git. O endpoint `/api/health` informa apenas se a chave parece configurada, sem revelar prefixo ou tamanho.
 
-```env
-PUBLIC_BASE_URL=http://SEU-IP-NA-REDE:3000
-```
+`ENABLE_PROMPT_ENHANCEMENT=false` evita uma segunda chamada paga de texto a cada imagem. O prompt local ja combina o estilo escolhido com regras para preservar identidade e composicao. Ative somente se quiser refinamento adicional; ele usa `OPENAI_TEXT_MODEL`.
 
-Depois de mudar o `.env`, reinicie o servidor:
+Com `PUBLIC_BASE_URL` vazio, o backend tenta detectar o IP da rede para o QR Code. Para celular na mesma rede, configure `PUBLIC_BASE_URL=http://SEU-IP-NA-REDE:3000`.
 
-```bash
-npm run dev:all
-```
-
-## Rodar
+Depois de alterar `.env`, reinicie o servidor. Para rodar localmente:
 
 ```bash
 npm install
 npm run dev:all
 ```
 
-Abra:
+Abra `http://localhost:5173`.
 
-```text
-http://localhost:5173
-```
+## API
 
-## Backend
+- `GET /api/health`
+- `POST /api/generate-ai-photo`
+- `POST /api/photos`
+- `GET /api/photos/history`
+- `GET /download/:filename`
 
-Rotas principais:
-
-```text
-GET  /api/health
-POST /api/generate-ai-photo
-POST /api/photos
-GET  /api/photos/history
-GET  /download/:filename
-```
-
-`/api/health` inclui diagnostico seguro da chave Gemini, sem imprimir a chave completa.
-
-`POST /api/photos` salva a imagem final em `server/uploads/generated` e retorna a URL publica para QR Code, download e historico. A pasta e criada automaticamente e o backend mantem apenas as imagens mais recentes para evitar crescimento indefinido.
-
-`GET /api/photos/history?limit=20` retorna as fotos mais recentes primeiro para a barra de historico da tela inicial.
-
-## Gemini
-
-Endpoint REST usado pelo backend:
-
-```text
-https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_IMAGE_MODEL}:generateContent
-```
-
-Header usado:
-
-```text
-x-goog-api-key: GEMINI_API_KEY
-```
-
-Modelo padrao de imagem:
-
-```text
-gemini-2.5-flash-image
-```
-
-Esse modelo suporta geracao/edicao de imagem com texto + imagem de entrada na API Gemini.
+Edicao usa `POST https://api.openai.com/v1/images/edits`, enviando a imagem e o prompt por multipart/form-data. O formato de saida e PNG.
 
 ## Publicar
 
-No Cloudflare Pages, publique `dist` e configure:
-
-```text
-VITE_API_URL=https://url-publica-do-backend
-VITE_BASE_PATH=/
-```
-
-No servidor do backend, configure:
-
-```text
-GEMINI_API_KEY=sua_chave_real
-PUBLIC_BASE_URL=https://url-publica-do-backend
-```
-
-Se o frontend estiver em HTTPS, use tambem backend HTTPS. Nao use `http://10.x.x.x:3000` como `VITE_API_URL` quando o site estiver aberto por Cloudflare Tunnel.
-
-Mantenha `.env` fora do Git. Ele ja esta no `.gitignore`.
+No Cloudflare Pages, publique `dist` e configure `VITE_API_URL` com a URL publica do backend. No servidor backend, configure `OPENAI_API_KEY` e `PUBLIC_BASE_URL`. Mantenha `.env` fora do Git; ele ja consta no `.gitignore`.

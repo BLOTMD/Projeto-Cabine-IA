@@ -71,7 +71,7 @@ export function showStyleSelectionState({
   controls.className = "selection-panel";
   controls.innerHTML = `
     <div>
-      <span class="eyebrow">Gemini Image API</span>
+      <span class="eyebrow">OpenAI Image API</span>
       <h2>Escolha um estilo</h2>
     </div>
   `;
@@ -133,7 +133,7 @@ export function showProcessingState(selectedStyle: PhotoTemplate): { element: HT
   content.innerHTML = `
     <div class="loader" aria-hidden="true"></div>
     <h2 id="processing-message">${messages[messageIndex]}</h2>
-    <p>Gerando imagem com IA. Se o Gemini falhar, uma versao local sera criada automaticamente.</p>
+    <p>Gerando imagem com IA. Se a OpenAI falhar, uma versao local sera criada automaticamente.</p>
   `;
 
   const element = renderShell({
@@ -176,7 +176,7 @@ export function showResultState({
 
   const generatedLabel = document.createElement("span");
   generatedLabel.className = "eyebrow";
-  generatedLabel.textContent = result.aiGenerated ? `IA Gemini: ${result.style.name}` : `PNG local: ${result.style.name}`;
+  generatedLabel.textContent = result.aiGenerated ? `IA OpenAI: ${result.style.name}` : `PNG local: ${result.style.name}`;
 
   const resultImage = document.createElement("img");
   resultImage.alt = "Imagem final processada localmente";
