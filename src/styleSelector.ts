@@ -12,13 +12,11 @@ export function createStyleSelector({ selectedStyleId, onSelect }: StyleSelector
   const carousel = document.createElement("div");
   carousel.className = "style-carousel";
 
-  const previousButton = createNavButton("previous");
-  const nextButton = createNavButton("next");
-
   const viewport = document.createElement("div");
   viewport.className = "style-carousel__viewport";
-  viewport.setAttribute("aria-label", "Lista de estilos");
+  viewport.setAttribute("aria-label", "Lista de estilos. Arraste para os lados para explorar e toque em um estilo para selecionar.");
   viewport.tabIndex = 0;
+  viewport.setAttribute("role", "region");
 
   const track = document.createElement("div");
   track.className = "style-carousel__track";
@@ -44,48 +42,63 @@ export function createStyleSelector({ selectedStyleId, onSelect }: StyleSelector
     track.append(button);
   });
 
-  previousButton.addEventListener("click", () => scrollStyles(viewport, -1));
-  nextButton.addEventListener("click", () => scrollStyles(viewport, 1));
-  viewport.addEventListener("scroll", () => updateNavState(viewport, previousButton, nextButton), { passive: true });
+  let dragStartX = 0;
+  let dragStartScroll = 0;
+  let dragged = false;
+  let suppressClick = false;
+
+  // Touch uses native horizontal scrolling; this adds the same grab-to-scroll
+  // interaction for mouse users without interfering with taps on cards.
+  viewport.addEventListener("pointerdown", (event) => {
+    if (event.pointerType !== "mouse" || event.button !== 0) return;
+    dragStartX = event.clientX;
+    dragStartScroll = viewport.scrollLeft;
+    dragged = false;
+    viewport.classList.add("is-dragging");
+    viewport.setPointerCapture(event.pointerId);
+  });
+  viewport.addEventListener("pointermove", (event) => {
+    if (!viewport.hasPointerCapture(event.pointerId)) return;
+    const distance = event.clientX - dragStartX;
+    if (Math.abs(distance) > 5) dragged = true;
+    if (dragged) viewport.scrollLeft = dragStartScroll - distance;
+  });
+  const finishDrag = (event: PointerEvent) => {
+    if (!viewport.hasPointerCapture(event.pointerId)) return;
+    viewport.releasePointerCapture(event.pointerId);
+    viewport.classList.remove("is-dragging");
+    if (dragged) {
+      suppressClick = true;
+      window.setTimeout(() => { suppressClick = false; }, 0);
+    }
+  };
+  viewport.addEventListener("pointerup", finishDrag);
+  viewport.addEventListener("pointercancel", finishDrag);
+  viewport.addEventListener("click", (event) => {
+    if (!suppressClick) return;
+    event.preventDefault();
+    event.stopPropagation();
+    suppressClick = false;
+  }, true);
   viewport.addEventListener("keydown", (event) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
 
     event.preventDefault();
-    scrollStyles(viewport, event.key === "ArrowLeft" ? -1 : 1);
+    const direction = event.key === "ArrowLeft" ? -1 : 1;
+    viewport.scrollBy({ left: direction * Math.max(180, viewport.clientWidth * 0.85), behavior: "smooth" });
   });
 
   viewport.append(track);
-  carousel.append(previousButton, viewport, nextButton);
+  const hint = document.createElement("p");
+  hint.className = "style-carousel__hint";
+  hint.textContent = "Arraste para o lado para ver mais estilos · Toque para selecionar";
+  carousel.append(viewport, hint);
 
   window.requestAnimationFrame(() => {
     const selectedCard = track.querySelector<HTMLElement>(".style-card.is-selected");
     selectedCard?.scrollIntoView({ block: "nearest", inline: "center" });
-    updateNavState(viewport, previousButton, nextButton);
   });
 
   return carousel;
 }
 
-function createNavButton(direction: "previous" | "next"): HTMLButtonElement {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = `style-carousel__nav style-carousel__nav--${direction}`;
-  button.innerHTML = direction === "previous" ? "&#8592;" : "&#8594;";
-  button.setAttribute("aria-label", direction === "previous" ? "Estilos anteriores" : "Proximos estilos");
-  return button;
-}
-
-function scrollStyles(viewport: HTMLElement, direction: -1 | 1): void {
-  const scrollAmount = Math.max(180, viewport.clientWidth * 0.85);
-  viewport.scrollBy({ left: direction * scrollAmount, behavior: "smooth" });
-}
-
-function updateNavState(
-  viewport: HTMLElement,
-  previousButton: HTMLButtonElement,
-  nextButton: HTMLButtonElement,
-): void {
-  const maxScroll = Math.max(0, viewport.scrollWidth - viewport.clientWidth);
-  previousButton.disabled = viewport.scrollLeft <= 1;
-  nextButton.disabled = viewport.scrollLeft >= maxScroll - 1;
-}

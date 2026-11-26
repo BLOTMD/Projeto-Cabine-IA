@@ -9,6 +9,7 @@ export default defineConfig({
     proxy: {
       "/api": `http://127.0.0.1:${backendPort}`,
       "/uploads": `http://127.0.0.1:${backendPort}`,
+      "/photo": `http://127.0.0.1:${backendPort}`,
       "/download": `http://127.0.0.1:${backendPort}`,
     },
   },

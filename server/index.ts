@@ -79,7 +79,7 @@ app.post("/api/photos", async (request, response) => {
       console.warn("Nao foi possivel limpar historico de imagens geradas.", error);
     });
     const imageUrl = getPublicUploadUrl(savedImage.relativePath, port);
-    const viewUrl = getPublicPhotoViewUrl(savedImage.id, port);
+    const viewUrl = getPhotoViewUrlForRequest(savedImage.id, port, request.get("origin"));
 
     response.json({
       id: savedImage.id,
@@ -95,6 +95,28 @@ app.post("/api/photos", async (request, response) => {
     });
   }
 });
+
+function getPhotoViewUrlForRequest(id: string, serverPort: number, requestOrigin?: string): string {
+  const configuredBaseUrl = getPublicBaseUrl();
+  if (configuredBaseUrl) return `${configuredBaseUrl}/photo/${encodeURIComponent(id)}`;
+
+  if (requestOrigin) {
+    try {
+      const origin = new URL(requestOrigin);
+      if (!isLoopbackHost(origin.hostname) && isPrivateIpv4(origin.hostname)) {
+        return `${origin.origin}/photo/${encodeURIComponent(id)}`;
+      }
+    } catch {
+      // Invalid Origin falls back to the backend's detected network address.
+    }
+  }
+
+  return getPublicPhotoViewUrl(id, serverPort);
+}
+
+function isLoopbackHost(hostname: string): boolean {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1";
+}
 
 app.get("/download/:filename", (request, response) => {
   const filename = getSafePngFilename(request.params.filename);
@@ -133,13 +155,13 @@ app.post("/api/generate-ai-photo", async (request, response) => {
     const originalImage = dataUrlToImageFile(imageDataUrl);
     const originalFilename = await saveImageFile(uploadsDir, "original", originalImage);
     const imagePath = path.join(uploadsDir, originalFilename);
-    const aiImageBuffer = await generateStyledImageWithOpenAI({
+    const aiImage = await generateStyledImageWithOpenAI({
       imagePath,
       imageMimeType: originalImage.mimeType,
       style,
       customPrompt,
     });
-    const aiFilename = await savePngFile(uploadsDir, "ai-photo", aiImageBuffer);
+    const aiFilename = await saveImageFile(uploadsDir, "ai-photo", aiImage);
 
     response.json({
       success: true,
@@ -390,9 +412,6 @@ function renderPhotoViewPage({
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${safeTitle}</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
     <style>
       :root {
         color: #ffffff;
@@ -449,11 +468,12 @@ function renderPhotoViewPage({
         position: relative;
         z-index: 1;
         display: grid;
-        gap: 14px;
+        gap: 18px;
         width: min(100%, 760px);
-        min-height: calc(100vh - 34px);
+        min-height: calc(100svh - 34px);
         margin: 0 auto;
         align-content: center;
+        padding: 10px 0;
       }
       header { padding: 4px 0 2px; }
       .brand {
@@ -488,11 +508,11 @@ function renderPhotoViewPage({
         margin: 0;
         padding: clamp(0.55rem, 2.6vw, 0.85rem);
         border: 1px solid rgba(255, 138, 24, 0.34);
-        border-radius: 8px;
+        border-radius: 18px;
         background:
           linear-gradient(145deg, rgba(255, 138, 24, 0.08), transparent 42%),
           var(--panel);
-        box-shadow: 0 18px 42px rgba(0, 20, 38, 0.28);
+        box-shadow: 0 24px 60px rgba(0, 20, 38, 0.38);
         backdrop-filter: blur(10px);
       }
       .empty-state {
@@ -508,7 +528,7 @@ function renderPhotoViewPage({
         max-height: min(66vh, 760px);
         object-fit: contain;
         border: 1px solid rgba(0, 134, 201, 0.18);
-        border-radius: 6px;
+        border-radius: 12px;
         background: transparent;
       }
       .actions {
@@ -523,10 +543,10 @@ function renderPhotoViewPage({
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        min-height: 64px;
+        min-height: 58px;
         width: 100%;
         border: 1px solid rgba(0, 134, 201, 0.36);
-        border-radius: 8px;
+        border-radius: 14px;
         padding: 16px 18px;
         color: #ffffff;
         background: linear-gradient(135deg, var(--orange), var(--orange-dark));
@@ -535,20 +555,25 @@ function renderPhotoViewPage({
         font-size: 1.12rem;
         font-weight: 900;
         cursor: pointer;
+        transition: transform 150ms ease, filter 150ms ease, box-shadow 150ms ease;
       }
       button:hover {
         border-color: rgba(255, 122, 0, 0.7);
         background: linear-gradient(135deg, #ff9d36, var(--orange));
+        transform: translateY(-1px);
+        box-shadow: 0 18px 36px rgba(0, 20, 38, 0.34);
       }
+      button:focus-visible { outline: 3px solid #ffffff; outline-offset: 3px; }
       .download-status { min-height: 1.2rem; color: rgba(255, 255, 255, 0.84); font-size: 0.88rem; text-align: center; }
       .download-status:empty { display: none; }
       small { display: block; color: rgba(255, 255, 255, 0.74); overflow-wrap: anywhere; font-size: 0.75rem; text-align: center; }
       @media (max-width: 520px) {
-        main { min-height: calc(100vh - 30px); align-content: start; }
+        main { min-height: calc(100svh - 30px); align-content: start; gap: 14px; }
         h1 { margin-top: 10px; }
         img { max-height: 58vh; }
         .photo-frame { padding: 0.45rem; }
       }
+      @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; } }
     </style>
   </head>
   <body>

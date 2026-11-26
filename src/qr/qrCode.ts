@@ -22,7 +22,7 @@ export function createQRCode(targetUrl: string): HTMLElement {
 
   wrapper.append(canvas, label, hint);
 
-  void QRCode.toCanvas(canvas, targetUrl, { margin: 1, width: 250, errorCorrectionLevel: "M" }).catch(() => {
+  void QRCode.toCanvas(canvas, targetUrl, { margin: 4, width: 300, errorCorrectionLevel: "Q" }).catch(() => {
     wrapper.replaceChildren(createQrWarning("QR Code nao gerado."));
   });
 

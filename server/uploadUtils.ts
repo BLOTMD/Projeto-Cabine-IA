@@ -133,15 +133,22 @@ export function getPublicHost(): string {
   const configuredHost = process.env.PUBLIC_HOST?.trim();
   if (configuredHost && !isLocalhost(configuredHost)) return configuredHost;
 
-  for (const interfaces of Object.values(os.networkInterfaces())) {
-    for (const item of interfaces ?? []) {
-      if (item.family === "IPv4" && !item.internal && !isLocalhost(item.address)) {
-        return item.address;
-      }
-    }
-  }
+  const candidates = Object.entries(os.networkInterfaces()).flatMap(([name, interfaces]) =>
+    (interfaces ?? [])
+      .filter((item) => item.family === "IPv4" && !item.internal && !isLocalhost(item.address))
+      .map((item) => ({ name: name.toLowerCase(), address: item.address })),
+  );
+  const isHostOnlyOrLinkLocal = (address: string) =>
+    address.startsWith("169.254.") || address.startsWith("192.168.56.");
+  const preferred = candidates.find(({ name, address }) =>
+    !isHostOnlyOrLinkLocal(address) && /wi-?fi|wireless|ethernet/i.test(name),
+  );
+  if (preferred) return preferred.address;
 
-  return "127.0.0.1";
+  const regular = candidates.find(({ address }) => !isHostOnlyOrLinkLocal(address));
+  if (regular) return regular.address;
+
+  return candidates[0]?.address ?? "127.0.0.1";
 }
 
 function isLocalhost(host: string): boolean {
