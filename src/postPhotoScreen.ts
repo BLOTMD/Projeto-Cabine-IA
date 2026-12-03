@@ -4,6 +4,8 @@ import { createStyleSelector } from "./styleSelector";
 import { getTechnicalErrorMessage, getUserFacingErrorMessage } from "./config/api";
 import { downloadFinalImage } from "./downloadFinalImage";
 import { uploadFinalPhoto } from "./storage/uploadPhoto";
+import { getPhotoTemplate } from "./editor/templates";
+import { getRandomAnimePrompt, getRandomFunnyPrompt } from "./randomPrompts";
 import type { CapturedPhoto, PhotoTemplate, ProcessedPhotoResult } from "./types";
 
 const processingMessages = [
@@ -34,6 +36,7 @@ type StyleSelectionOptions = {
 type ResultOptions = {
   result: ProcessedPhotoResult;
   onNewPhoto: () => void;
+  onBackHome: () => void;
   onChooseAnotherStyle: () => void;
   onRegenerate: () => void;
 };
@@ -80,6 +83,10 @@ export function showStyleSelectionState({
     createStyleSelector({
       selectedStyleId: selectedStyle.id,
       onSelect: onSelectStyle,
+      onRandomAnime: () => {
+        onCustomPromptChange(getRandomAnimePrompt());
+        onSelectStyle(getPhotoTemplate("prompt-personalizado"));
+      },
     }),
   );
 
@@ -95,7 +102,17 @@ export function showStyleSelectionState({
     onCustomPromptChange(customPromptInput.value);
   });
 
-  customPromptPanel.append(customPromptInput);
+  const randomPromptButton = document.createElement("button");
+  randomPromptButton.type = "button";
+  randomPromptButton.className = "button button--ghost random-prompt-button";
+  randomPromptButton.textContent = "🎲 Prompt aleatório engraçado";
+  randomPromptButton.setAttribute("aria-label", "Inserir um prompt aleatorio engraçado e selecionar prompt personalizado");
+  randomPromptButton.addEventListener("click", () => {
+    onCustomPromptChange(getRandomFunnyPrompt());
+    onSelectStyle(getPhotoTemplate("prompt-personalizado"));
+  });
+
+  customPromptPanel.append(randomPromptButton, customPromptInput);
   controls.append(customPromptPanel);
 
   const actions = document.createElement("div");
@@ -159,6 +176,7 @@ export function showProcessingState(selectedStyle: PhotoTemplate): { element: HT
 export function showResultState({
   result,
   onNewPhoto,
+  onBackHome,
   onChooseAnotherStyle,
   onRegenerate,
 }: ResultOptions): HTMLElement {
@@ -214,6 +232,7 @@ export function showResultState({
     createButton("Gerar novamente", onRegenerate, "button button--ghost"),
     createButton("Outro estilo", onChooseAnotherStyle, "button button--ghost"),
     createButton("Nova foto", onNewPhoto, "button button--ghost"),
+    createButton("Voltar à tela inicial", onBackHome, "button button--ghost"),
   );
 
   generatedCard.append(generatedLabel, resultImage);

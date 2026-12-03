@@ -6,9 +6,10 @@ export const AI_STYLES = PHOTO_TEMPLATES;
 type StyleSelectorOptions = {
   selectedStyleId: string;
   onSelect: (style: PhotoTemplate) => void;
+  onRandomAnime: () => void;
 };
 
-export function createStyleSelector({ selectedStyleId, onSelect }: StyleSelectorOptions): HTMLElement {
+export function createStyleSelector({ selectedStyleId, onSelect, onRandomAnime }: StyleSelectorOptions): HTMLElement {
   const carousel = document.createElement("div");
   carousel.className = "style-carousel";
 
@@ -41,6 +42,25 @@ export function createStyleSelector({ selectedStyleId, onSelect }: StyleSelector
     button.addEventListener("click", () => onSelect(style));
     track.append(button);
   });
+
+  const randomAnimeButton = document.createElement("button");
+  randomAnimeButton.type = "button";
+  randomAnimeButton.className = "style-card style-card--random-anime";
+  randomAnimeButton.setAttribute("aria-label", "Gerar um prompt aleatorio inspirado em um universo de anime");
+
+  const randomAnimeMarker = document.createElement("span");
+  randomAnimeMarker.className = "style-card__marker";
+  randomAnimeMarker.setAttribute("aria-hidden", "true");
+
+  const randomAnimeTitle = document.createElement("strong");
+  randomAnimeTitle.textContent = "Anime aleatório";
+
+  const randomAnimeDescription = document.createElement("span");
+  randomAnimeDescription.textContent = "Sorteie um universo de anime famoso a cada toque.";
+
+  randomAnimeButton.append(randomAnimeMarker, randomAnimeTitle, randomAnimeDescription);
+  randomAnimeButton.addEventListener("click", onRandomAnime);
+  track.append(randomAnimeButton);
 
   let dragStartX = 0;
   let dragStartScroll = 0;

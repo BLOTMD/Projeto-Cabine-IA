@@ -36,8 +36,6 @@ export async function generateStyledImageWithOpenAI({ imagePath, imageMimeType =
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}` },
       body: form,
-      // Leave a little time for the local fallback to finish before the UI's 20s target.
-      signal: AbortSignal.timeout(18_000),
     });
     if (!response.ok) throw await parseOpenAIErrorResponse(response);
     const data = (await response.json()) as { data?: Array<{ b64_json?: string }> };

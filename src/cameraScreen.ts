@@ -29,7 +29,7 @@ export function createCameraScreen({ onBack, onCapture }: CameraScreenCallbacks)
       <div>
         <span class="event-pill">Camera</span>
         <h1>Prepare sua foto</h1>
-        <p>Posicione-se na moldura e olhe para a camera.</p>
+        <p>Posicione-se na moldura. A contagem regressiva começa ao tocar em “Tirar foto”.</p>
       </div>
     </header>
   `;
@@ -53,10 +53,23 @@ export function createCameraScreen({ onBack, onCapture }: CameraScreenCallbacks)
   const status = document.createElement("p");
   status.className = "camera-status";
   status.hidden = true;
+  status.setAttribute("aria-live", "polite");
+
+  const countdownOverlay = document.createElement("div");
+  countdownOverlay.className = "camera-countdown";
+  countdownOverlay.hidden = true;
+  countdownOverlay.setAttribute("aria-hidden", "true");
+
+  const countdownNumber = document.createElement("span");
+  countdownNumber.className = "camera-countdown__number";
+  const countdownLabel = document.createElement("span");
+  countdownLabel.className = "camera-countdown__label";
+  countdownLabel.textContent = "Prepare-se";
+  countdownOverlay.append(countdownNumber, countdownLabel);
 
   const debugPanel = createCameraDebugPanel();
 
-  videoWrap.append(video);
+  videoWrap.append(video, countdownOverlay);
   previewPanel.append(videoWrap, debugPanel);
 
   const actions = document.createElement("div");
@@ -94,16 +107,62 @@ export function createCameraScreen({ onBack, onCapture }: CameraScreenCallbacks)
 
   devicePanel.append(deviceLabel, deviceSelect);
 
-  captureButton.addEventListener("click", () => {
+  let countdownTimer: number | undefined;
+  let isCountingDown = false;
+
+  const cancelCountdown = () => {
+    if (countdownTimer !== undefined) {
+      window.clearInterval(countdownTimer);
+      countdownTimer = undefined;
+    }
+    isCountingDown = false;
+    countdownOverlay.hidden = true;
+    captureButton.disabled = false;
+    captureButton.textContent = "Tirar foto";
+    deviceSelect.disabled = false;
+    status.hidden = true;
+  };
+
+  const capturePhoto = () => {
     try {
       const photo = captureVideoFrame(video, videoWrap);
       onCapture(photo);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Nao foi possivel capturar a foto.";
+      cancelCountdown();
       status.textContent = message;
       status.hidden = false;
       updateCameraDebugPanel(debugPanel, message);
     }
+  };
+
+  captureButton.addEventListener("click", () => {
+    if (isCountingDown || captureButton.disabled) return;
+
+    isCountingDown = true;
+    captureButton.disabled = true;
+    deviceSelect.disabled = true;
+    countdownOverlay.hidden = false;
+    let secondsRemaining = 5;
+    countdownNumber.textContent = String(secondsRemaining);
+    status.textContent = "Prepare-se! A foto será tirada em 5 segundos.";
+    status.hidden = false;
+
+    countdownTimer = window.setInterval(() => {
+      secondsRemaining -= 1;
+      if (secondsRemaining <= 0) {
+        if (countdownTimer !== undefined) window.clearInterval(countdownTimer);
+        countdownTimer = undefined;
+        isCountingDown = false;
+        countdownOverlay.hidden = true;
+        deviceSelect.disabled = false;
+        capturePhoto();
+        return;
+      }
+
+      countdownNumber.textContent = String(secondsRemaining);
+      status.textContent = `Prepare-se! A foto será tirada em ${secondsRemaining} ${secondsRemaining === 1 ? "segundo" : "segundos"}.`;
+    }, 1000);
   });
 
   startCameraButton.addEventListener("click", () => {
@@ -131,6 +190,9 @@ export function createCameraScreen({ onBack, onCapture }: CameraScreenCallbacks)
   return {
     element: screen,
     stop: () => {
+      if (countdownTimer !== undefined) window.clearInterval(countdownTimer);
+      countdownTimer = undefined;
+      isCountingDown = false;
       video.srcObject = null;
     },
   };

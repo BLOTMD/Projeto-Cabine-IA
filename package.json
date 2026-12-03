@@ -4,10 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host 0.0.0.0",
+    "dev": "node scripts/start-dev.mjs",
+    "dev:web": "vite --host 0.0.0.0",
     "server": "tsx server/index.ts",
     "stop": "node scripts/free-dev-ports.mjs",
-    "dev:all": "npm run stop && concurrently \"npm run dev\" \"npm run server\"",
+    "dev:all": "npm run stop && npm run dev",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "preview:cloudflare": "npm run build && wrangler pages dev dist",

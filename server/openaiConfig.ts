@@ -72,6 +72,9 @@ export async function parseOpenAIErrorResponse(response: Response): Promise<Open
 
 export function classifyOpenAIError(error: unknown): OpenAIServiceError {
   if (error instanceof OpenAIServiceError) return error;
+  if (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError" || /timed?\s*out|timeout|aborted/i.test(error.message))) {
+    return new OpenAIServiceError("network_error", "A solicitacao de imagem foi interrompida antes de terminar.");
+  }
   if (error instanceof TypeError) return new OpenAIServiceError("network_error", "Falha de rede ao conectar com a OpenAI.");
   return new OpenAIServiceError("unknown_error", error instanceof Error ? error.message : String(error));
 }

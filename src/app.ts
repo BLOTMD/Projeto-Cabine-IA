@@ -130,6 +130,8 @@ function showStyleSelection(): void {
       selectedStyle: model.selectedStyle,
       onSelectStyle: (style) => {
         model.selectedStyle = style;
+        // Prevent an old custom or random prompt from leaking into later presets.
+        if (style.id !== "prompt-personalizado") model.customPrompt = "";
         showStyleSelection();
       },
       customPrompt: model.customPrompt,
@@ -264,6 +266,7 @@ function showResult(result = model.result): void {
     showResultState({
       result,
       onNewPhoto: startNewPhoto,
+      onBackHome: showHome,
       onChooseAnotherStyle: chooseAnotherStyle,
       onRegenerate: () => void generateCurrentPhoto(),
     }),

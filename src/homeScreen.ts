@@ -93,12 +93,16 @@ function createPhotoHistoryBar(screen: HTMLElement): HTMLElement {
 
   const viewport = document.createElement("div");
   viewport.className = "home-history__viewport";
+  viewport.tabIndex = 0;
+  viewport.setAttribute("role", "region");
+  viewport.setAttribute("aria-label", "Fotos recentes. Arraste para os lados para explorar.");
 
   const track = document.createElement("div");
   track.className = "home-history__track";
   viewport.append(track);
 
   historyBar.append(header, viewport);
+  attachHistoryDrag(viewport, screen);
 
   const refreshHistory = () => {
     void renderPhotoHistory(track, status);
@@ -114,32 +118,29 @@ async function renderPhotoHistory(track: HTMLElement, status: HTMLElement): Prom
   try {
     const history = await loadPhotoHistory(DEFAULT_PHOTO_HISTORY_LIMIT);
     track.replaceChildren();
-    track.classList.remove("home-history__track--animated");
 
     if (!history.length) {
       status.textContent = "Nenhuma foto gerada ainda.";
       return;
     }
 
-    status.textContent = "";
+    status.textContent = "Segure e arraste para explorar · Toque para ampliar";
     const visiblePhotos = history.slice(0, DEFAULT_PHOTO_HISTORY_LIMIT);
-    const shouldAnimate = visiblePhotos.length > 1;
-    const groups = shouldAnimate ? [visiblePhotos, visiblePhotos] : [visiblePhotos];
-
-    track.classList.toggle("home-history__track--animated", shouldAnimate);
-    track.style.setProperty("--history-duration", `${Math.max(18, visiblePhotos.length * 2.8)}s`);
-    track.append(...groups.map((items, index) => createHistoryGroup(items, index > 0)));
+    track.append(
+      createHistoryGroup(visiblePhotos),
+      ...(visiblePhotos.length > 1 ? [createHistoryGroup(visiblePhotos, true)] : []),
+    );
   } catch (error) {
     console.warn("Nao foi possivel carregar historico de fotos.", getTechnicalErrorMessage(error));
     track.replaceChildren();
-    track.classList.remove("home-history__track--animated");
     status.textContent = "Nenhuma foto gerada ainda.";
   }
 }
 
-function createHistoryGroup(items: PhotoHistoryItem[], isClone: boolean): HTMLElement {
+function createHistoryGroup(items: PhotoHistoryItem[], isClone = false): HTMLElement {
   const group = document.createElement("div");
   group.className = "home-history__group";
+  if (isClone) group.setAttribute("aria-hidden", "true");
   group.append(...items.map((item) => createHistoryThumbnail(item, isClone)));
   return group;
 }
@@ -163,6 +164,118 @@ function createHistoryThumbnail(item: PhotoHistoryItem, isClone = false): HTMLBu
   button.addEventListener("click", () => openHistoryImageModal(item));
 
   return button;
+}
+
+function attachHistoryDrag(viewport: HTMLElement, screen: HTMLElement): void {
+  let pointerId: number | undefined;
+  let startX = 0;
+  let startScrollLeft = 0;
+  let didDrag = false;
+  let suppressClick = false;
+  let isHovered = false;
+  let isFocused = false;
+  let isTouching = false;
+  let lastFrameTime = 0;
+  let animationFrame = 0;
+  const controller = new AbortController();
+
+  viewport.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "touch") return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    pointerId = event.pointerId;
+    startX = event.clientX;
+    startScrollLeft = viewport.scrollLeft;
+    didDrag = false;
+    viewport.classList.add("is-dragging");
+  });
+  viewport.addEventListener("pointerenter", (event) => {
+    if (event.pointerType === "mouse") isHovered = true;
+  });
+  viewport.addEventListener("pointerleave", (event) => {
+    if (event.pointerType === "mouse") isHovered = false;
+  });
+  viewport.addEventListener("focusin", () => { isFocused = true; });
+  viewport.addEventListener("focusout", (event) => {
+    if (!viewport.contains(event.relatedTarget as Node | null)) isFocused = false;
+  });
+  viewport.addEventListener("touchstart", () => { isTouching = true; }, { passive: true });
+  viewport.addEventListener("touchend", () => { isTouching = false; }, { passive: true });
+  viewport.addEventListener("touchcancel", () => { isTouching = false; }, { passive: true });
+
+  window.addEventListener("pointermove", (event) => {
+    if (event.pointerId !== pointerId) return;
+    const distance = event.clientX - startX;
+    if (Math.abs(distance) > 5) didDrag = true;
+    if (didDrag) {
+      viewport.scrollLeft = startScrollLeft - distance;
+      event.preventDefault();
+    }
+  }, { signal: controller.signal, passive: false });
+
+  window.addEventListener("pointerup", finishDrag, { signal: controller.signal });
+  window.addEventListener("pointercancel", finishDrag, { signal: controller.signal });
+  viewport.addEventListener("click", (event) => {
+    if (!suppressClick) return;
+    event.preventDefault();
+    event.stopPropagation();
+    suppressClick = false;
+  }, true);
+
+  function finishDrag(event: PointerEvent): void {
+    if (event.pointerId !== pointerId) return;
+    pointerId = undefined;
+    viewport.classList.remove("is-dragging");
+    if (didDrag) {
+      normalizeCarouselPosition();
+      suppressClick = true;
+      window.setTimeout(() => { suppressClick = false; }, 0);
+    }
+  }
+
+  function normalizeCarouselPosition(): void {
+    const firstGroup = trackFirstGroup();
+    const cycleWidth = firstGroup?.getBoundingClientRect().width ?? 0;
+    if (cycleWidth <= 0) return;
+    viewport.scrollLeft = ((viewport.scrollLeft % cycleWidth) + cycleWidth) % cycleWidth;
+  }
+
+  function trackFirstGroup(): HTMLElement | undefined {
+    return viewport.querySelector<HTMLElement>(".home-history__group") ?? undefined;
+  }
+
+  function animateHistory(timestamp: number): void {
+    const firstGroup = trackFirstGroup();
+    if (lastFrameTime > 0 && !pointerIsDown() && !isTouching && !isHovered && !isFocused && firstGroup) {
+      const cycleWidth = firstGroup.getBoundingClientRect().width;
+      const photoCount = firstGroup.childElementCount;
+      if (cycleWidth > viewport.clientWidth && photoCount > 1) {
+        const durationSeconds = Math.max(18, photoCount * 2.8);
+        const elapsedSeconds = Math.min((timestamp - lastFrameTime) / 1000, 0.05);
+        viewport.scrollLeft += (cycleWidth / durationSeconds) * elapsedSeconds;
+        if (viewport.scrollLeft >= cycleWidth) viewport.scrollLeft -= cycleWidth;
+      }
+    }
+    lastFrameTime = timestamp;
+    animationFrame = window.requestAnimationFrame(animateHistory);
+  }
+
+  function pointerIsDown(): boolean {
+    return pointerId !== undefined;
+  }
+
+  animationFrame = window.requestAnimationFrame(animateHistory);
+
+  window.setTimeout(() => {
+    const parent = screen.parentElement;
+    if (!parent) return;
+    const observer = new MutationObserver(() => {
+      if (screen.isConnected) return;
+      controller.abort();
+      window.cancelAnimationFrame(animationFrame);
+      observer.disconnect();
+    });
+    observer.observe(parent, { childList: true });
+  }, 0);
 }
 
 function openHistoryImageModal(item: PhotoHistoryItem): void {

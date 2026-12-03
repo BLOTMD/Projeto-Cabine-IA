@@ -283,10 +283,7 @@ function isPrivateIpv4(hostname: string): boolean {
 function normalizeRouteError(error: unknown): OpenAIServiceError {
   if (error instanceof OpenAIServiceError) return error;
 
-  return new OpenAIServiceError(
-    "unknown_error",
-    error instanceof Error ? error.message : "Nao foi possivel gerar a imagem com IA.",
-  );
+  return new OpenAIServiceError("unknown_error", error instanceof Error ? error.message : "Nao foi possivel gerar a imagem com IA.");
 }
 
 function getFriendlyOpenAIErrorMessage(error: OpenAIServiceError): string {
